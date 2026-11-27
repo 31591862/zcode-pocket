@@ -217,9 +217,9 @@ class _SettingsAccountsPageState extends State<SettingsAccountsPage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  // 批1：电脑数 + 活跃电脑所属行「连接中」标记。
-                  '${isCurrent ? '当前账号' : account.shortLabel}'
-                  '${bound > 0 ? ' · $bound 台电脑' : ''}'
+                  // 2026-11-27 用户拍板：不再显示短标签（bi·edcc 类）；
+                  // 「当前账号」移到右侧，与「设为当前」按钮同列对齐。
+                  '${bound > 0 ? '$bound 台电脑' : '未绑定电脑'}'
                   '${_activeSidBoundTo(app, account.id) ? ' · 连接中' : ''}',
                   translate: true,
                   maxLines: 1,
@@ -227,6 +227,20 @@ class _SettingsAccountsPageState extends State<SettingsAccountsPage> {
                   style: TextStyle(
                     fontSize: AppType.uiCaption,
                     color: context.colors.foregroundSubtle,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                // 2026-11-27 用户拍板：账号管理显示完整账号 ID（抽屉
+                // 顶部不再显示，ID 统一收口到本页）。
+                Text(
+                  'ID ${account.id}',
+                  translate: false,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.uiXs,
+                    fontFamily: 'monospace',
+                    color: context.colors.foregroundSubtlest,
                   ),
                 ),
               ],
@@ -259,6 +273,24 @@ class _SettingsAccountsPageState extends State<SettingsAccountsPage> {
                   maxLines: 2,
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: AppType.uiCaption),
+                ),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(width: 8),
+            // 2026-11-27 用户拍板：「当前账号」与「设为当前」对齐——同
+            // 内边距（12，与按钮一致）收缩包裹，右边缘与按钮文本对齐
+            //（此前 120 定宽导致文本居中内缩 21px）。
+            Padding(
+              key: const ValueKey('account-current-badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                '当前账号',
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: AppType.uiCaption,
+                  color: context.colors.foregroundSubtle,
                 ),
               ),
             ),

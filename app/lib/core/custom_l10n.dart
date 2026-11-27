@@ -1050,6 +1050,7 @@ const _customEn = <String, String>{
   '跟随当前账号': 'Follows current account',
   '账号已删除': 'Account deleted',
   '当前账号': 'Current account',
+  '未绑定电脑': 'No computers',
   // multi-account-ux-1 批4：多电脑任务聚合。
   '首页显示其他电脑任务': "Show other computers' tasks on home",
   '来自本地缓存快照（可能过期，会标注缓存时间）；不额外连接电脑': 'From local cache snapshots (may be stale; cached time shown). No extra connections',

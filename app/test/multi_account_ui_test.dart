@@ -135,10 +135,19 @@ void main() {
     // 两个账号各一行；acc-b（后保存）=当前。
     expect(find.byKey(const ValueKey('account-acc-a')), findsOneWidget);
     expect(find.byKey(const ValueKey('account-acc-b')), findsOneWidget);
-    // multi-account-ux-1 批1：副标题改为「当前账号 [· N 台电脑][· 连接中]」
-    // ——内部 id 不再直出（短标签/备注名才是用户可读标识）。
-    expect(find.text('当前账号 · 1 台电脑'), findsOneWidget,
-        reason: '当前账号行显示名下电脑数（批1 关联可见性）');
+    // 2026-11-27 用户拍板：副标题不显示短标签；「当前账号」移到右侧，
+    // 与「设为当前」同列对齐；完整 ID 独立小字行展示。
+    expect(find.text('1 台电脑'), findsNWidgets(2),
+        reason: '副标题只含电脑数（当前标记移到右侧）');
+    expect(find.textContaining('bi·'), findsNothing, reason: '不再显示短标签');
+    expect(find.text('当前账号'), findsOneWidget, reason: '当前账号标记在右侧');
+    // 对齐断言：两行右槽内部文本右边缘一致（徽标 vs 按钮同位）。
+    final badgeRight = tester.getTopRight(find.text('当前账号')).dx;
+    final buttonRight = tester.getTopRight(find.text('设为当前')).dx;
+    expect((badgeRight - buttonRight).abs(), lessThan(1.0),
+        reason: '「当前账号」与「设为当前」右对齐');
+    expect(find.text('ID acc-a'), findsOneWidget, reason: '账号 ID 可见');
+    expect(find.text('ID acc-b'), findsOneWidget, reason: '账号 ID 可见');
     // 非当前账号有「设为当前」。
     expect(find.byKey(const ValueKey('account-use-acc-a')), findsOneWidget);
 

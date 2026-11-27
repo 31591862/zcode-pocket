@@ -1125,7 +1125,6 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
             drawer: _HomeDrawer(
               computerLabel: app.activeProfile?.label ?? 'ZCode Companion',
               accountLabel: app.activeAccountLabel,
-              accountId: app.activeAccountId,
               onManageComputers: () => showProfilesSheet(context),
               // 与主页任务行同管道（跨工作区打开编排）——抽屉里点任务
               // =主页点行，仅多一步先关抽屉。
@@ -1579,8 +1578,6 @@ class _HomeDrawer extends StatefulWidget {
   /// 账号显示名（备注名 > 官方昵称 > 短码，AppState 缓存）。
   final String? accountLabel;
 
-  /// 账号完整 id（同轮缓存；空/无账号维度不显示 ID 行）。
-  final String? accountId;
   final VoidCallback onManageComputers;
   final void Function(Map<String, dynamic> task) onOpenTask;
 
@@ -1614,7 +1611,6 @@ class _HomeDrawer extends StatefulWidget {
   const _HomeDrawer({
     required this.computerLabel,
     required this.accountLabel,
-    this.accountId,
     required this.onManageComputers,
     required this.onOpenTask,
     required this.onTaskMenu,
@@ -1841,32 +1837,15 @@ class _HomeDrawerState extends State<_HomeDrawer> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  // 两行：账号昵称（批④ 2026-11-17 用户拍板：昵称+
-                  // 完整 ID 都要见）+ 完整 id（等宽小字，长 id 截断）。
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.accountLabel == null
-                            ? '点按切换电脑'
-                            : widget.accountLabel!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: AppType.uiCaption),
-                      ),
-                      if ((widget.accountId ?? '').trim().isNotEmpty)
-                        Text(
-                          'ID ${widget.accountId}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: AppType.uiXs,
-                            fontFamily: 'monospace',
-                            color: context.colors.foregroundSubtlest,
-                          ),
-                        ),
-                    ],
+                  // 单行账号昵称（2026-11-27 用户拍板：抽屉不再显示
+                  // 完整账号 ID，ID 统一收进设置 → 账号管理）。
+                  subtitle: Text(
+                    widget.accountLabel == null
+                        ? '点按切换电脑'
+                        : widget.accountLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: AppType.uiCaption),
                   ),
                   trailing: const Icon(Icons.chevron_right, size: 18),
                   onTap: () => _closeThen(context, widget.onManageComputers),
