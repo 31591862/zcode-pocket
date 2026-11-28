@@ -9,7 +9,6 @@ import '../core/theme.dart';
 import '../core/usage_format.dart';
 import '../state/app_state_scope.dart';
 import '../transport/conversation.dart';
-import 'conversation_composer.dart';
 import 'top_notice.dart';
 
 class ContextDetailsCard extends StatelessWidget {
@@ -417,31 +416,10 @@ class ContextDetailsCard extends StatelessWidget {
 class InfoRow extends StatelessWidget {
   final ConversationState state;
   final String? sessionId;
-  final String modeLabel;
 
-  /// 批（2026-10-23）：权限档图标与配色——完全访问=warning 橙+
-  /// 盾牌警示图标、自主=brandAccent 蓝（官方 text-warning /
-  /// text-icon-blue 药丸视觉）。
-  final IconData? modeIcon;
-  final Color? modeIconColor;
-  final Color? modeLabelColor;
-  final bool modePending;
-
-  /// 计划模式生效值：真则模式药丸右侧追加「计划」标记药丸（官方
-  /// plan marker：灯泡+「计划」，V4ComposerModeControls.tsx:193-219）。
-  final bool planEnabled;
-  final VoidCallback? onModeTap;
-  const InfoRow({
-    required this.state,
-    this.sessionId,
-    required this.modeLabel,
-    this.modeIcon,
-    this.modeIconColor,
-    this.modeLabelColor,
-    this.modePending = false,
-    this.planEnabled = false,
-    this.onModeTap,
-  });
+  // 2026-11-28 用户拍板：权限档/计划改为输入栏「+」后的纯图标按钮
+  // （InputBar.modeIcon / planEnabled），本行只保留用量仪表+压缩入口。
+  const InfoRow({required this.state, this.sessionId});
 
   @override
   Widget build(BuildContext context) {
@@ -461,17 +439,6 @@ class InfoRow extends StatelessWidget {
     final ratio = hasUsage ? (used / max).clamp(0.0, 1.0) : 0.0;
 
     final warn = ratio > 0.85;
-    final modePill = ToolbarPill(
-      key: const ValueKey('mode-switch'),
-      icon: modeIcon ?? Icons.shield_outlined,
-      iconColor: modeIconColor ?? context.colors.foreground,
-      label: modeLabel.isEmpty ? '模式' : modeLabel,
-      labelColor: modeLabelColor,
-      pending: modePending,
-      outlined: true,
-      onTap: onModeTap,
-    );
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
 
@@ -568,26 +535,6 @@ class InfoRow extends StatelessWidget {
                 ),
               ),
             const SizedBox(width: 6),
-          ],
-          if (L10n.resolvedLocale == 'en-US')
-            Flexible(fit: FlexFit.loose, child: modePill)
-          else
-            modePill,
-
-          // 计划模式标记药丸（批：计划与权限并行——开启时模式药丸
-          // 右侧出「计划」标记，点按回模式面板可关；对位官方 plan
-          // marker 的手机端常显形态）。
-          if (planEnabled) ...[
-            const SizedBox(width: 6),
-
-            ToolbarPill(
-              key: const ValueKey('plan-marker'),
-              icon: Icons.lightbulb_outline,
-              iconColor: context.colors.foreground,
-              label: '计划',
-              outlined: true,
-              onTap: onModeTap,
-            ),
           ],
         ],
       ),

@@ -6074,40 +6074,6 @@ class _ConversationPageState extends State<ConversationPage>
                 state: state ?? _cachePreview!,
 
                 sessionId: _sessionId,
-
-                modeLabel: _modeLabelOf(effState),
-
-                modeIcon: switch (_effectiveModeOf(effState)) {
-                  // 官方图标映射 display.tsx:252-275：yolo=ShieldAlert、
-
-                  // build=Hand、edit/guarded=ShieldCheck。
-                  'yolo' => Icons.gpp_maybe_outlined,
-
-                  'edit' || 'guarded' => Icons.verified_user_outlined,
-
-                  _ => Icons.front_hand_outlined,
-                },
-
-                // 完全访问=warning 橙（官方 yolo 选中→text-warning #ff8a30，
-
-                // 用户截图实锤）；自主=icon-blue 同官方。
-                modeIconColor: switch (_effectiveModeOf(effState)) {
-                  'yolo' => context.colors.warning,
-
-                  'guarded' => context.colors.brandAccent,
-
-                  _ => context.colors.foreground,
-                },
-
-                modeLabelColor: _effectiveModeOf(effState) == 'yolo'
-                    ? context.colors.warning
-                    : null,
-
-                modePending: _pendingMode != null,
-
-                planEnabled: _planEnabledOf(effState),
-
-                onModeTap: () => _showModeSheet(effState),
               ),
 
             // ── 状态托盘（status-tray-1109，用户拍板）：输入侧状态合并
@@ -6305,6 +6271,24 @@ class _ConversationPageState extends State<ConversationPage>
                 // 面板数据源与药丸同用 effState（含缓存
                 // 回落）——离线/缓存首帧点开不再显示空「模型/思考档」。
                 onSelectionTap: () => _openModelSheet(effState),
+                // 权限档/计划图标（2026-11-28 用户拍板）：输入栏「+」后
+                // 纯图标显示；官方图标映射 display.tsx:252-275：
+                // yolo=ShieldAlert、build=Hand、edit/guarded=ShieldCheck。
+                modeIcon: switch (_effectiveModeOf(effState)) {
+                  'yolo' => Icons.gpp_maybe_outlined,
+                  'edit' || 'guarded' => Icons.verified_user_outlined,
+                  _ => Icons.front_hand_outlined,
+                },
+                // 完全访问=warning 橙；自主=icon-blue（同官方配色）。
+                modeIconColor: switch (_effectiveModeOf(effState)) {
+                  'yolo' => context.colors.warning,
+                  'guarded' => context.colors.brandAccent,
+                  _ => context.colors.foreground,
+                },
+                modeLabel: _modeLabelOf(effState),
+                modePending: _pendingMode != null,
+                planEnabled: _planEnabledOf(effState),
+                onModeTap: () => _showModeSheet(effState),
                 onAdd: _sending ? null : _showAddSheet,
                 onVoice: voiceRecognitionAvailable ? _startVoiceInput : null,
                 statusColor: _statusDotColor(context),

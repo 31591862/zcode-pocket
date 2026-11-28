@@ -158,6 +158,17 @@ class InputBar extends StatelessWidget {
   /// 自身（否则 down 关、tap 开，卡永远关不掉）。
   final Key? statusDotKey;
 
+  /// 权限档图标（2026-11-28 用户拍板：从输入框上方信息条移到「+」后，
+  /// 仅图标不显示文字；点按开模式面板）。`modeLabel` 只用于长按 tooltip。
+  final IconData? modeIcon;
+  final Color? modeIconColor;
+  final String modeLabel;
+  final bool modePending;
+
+  /// 计划开启时「+」后追加灯泡图标（点按同样回模式面板）。
+  final bool planEnabled;
+  final VoidCallback? onModeTap;
+
   const InputBar({
     required this.controller,
     required this.focusNode,
@@ -180,6 +191,12 @@ class InputBar extends StatelessWidget {
     this.statusProgress,
     this.onStatusTap,
     this.statusDotKey,
+    this.modeIcon,
+    this.modeIconColor,
+    this.modeLabel = '',
+    this.modePending = false,
+    this.planEnabled = false,
+    this.onModeTap,
   });
 
   @override
@@ -284,6 +301,48 @@ class InputBar extends StatelessWidget {
                           tooltip: tr('添加（上下文/能力/技能）'),
                         ),
                       ),
+                      // 权限档/计划图标（2026-11-28 用户拍板）：移到「+」
+                      // 后，仅图标（手掌/盾牌/警示盾 + 灯泡），文字只在
+                      // 长按 tooltip；点按开模式面板。
+                      if (onModeTap != null) ...[
+                        SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: IconButton(
+                            key: const ValueKey('mode-switch'),
+                            padding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                            onPressed: onModeTap,
+                            tooltip: modeLabel.isEmpty ? tr('模式') : modeLabel,
+                            icon: Opacity(
+                              opacity: modePending ? 0.45 : 1,
+                              child: Icon(
+                                modeIcon ?? Icons.shield_outlined,
+                                size: 20,
+                                color:
+                                    modeIconColor ?? context.colors.foreground,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (planEnabled)
+                          SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: IconButton(
+                              key: const ValueKey('plan-marker'),
+                              padding: EdgeInsets.zero,
+                              visualDensity: VisualDensity.compact,
+                              onPressed: onModeTap,
+                              tooltip: tr('计划模式'),
+                              icon: Icon(
+                                Icons.lightbulb_outline,
+                                size: 20,
+                                color: context.colors.foreground,
+                              ),
+                            ),
+                          ),
+                      ],
                       // 2026-10-23 用户反馈三轮：绿圈+模型药丸+发送键
                       // 整组靠右贴齐（「＋」独占左端）。弹性空白全部落在
                       // ＋与右组之间——Spacer+Flexible 各分一半会把绿圈

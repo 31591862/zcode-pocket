@@ -181,13 +181,13 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await _pump(tester);
     expect(find.byKey(const ValueKey('plan-marker')), findsOneWidget,
-        reason: '计划开启→模式药丸右侧出标记（官方 plan marker）');
-    expect(find.text('计划'), findsOneWidget);
-    // 权限档不受影响（仍是完全访问）。
-    expect(find.text('完全访问'), findsOneWidget);
+        reason: '计划开启→「+」后出灯泡图标（图标化，无文字）');
+    expect(find.byIcon(Icons.lightbulb_outline), findsOneWidget);
+    // 权限档不受影响（仍是完全访问·警示盾图标）。
+    expect(find.byIcon(Icons.gpp_maybe_outlined), findsOneWidget);
   });
 
-  testWidgets('完全访问：药丸图标+文字 warning 橙（对齐桌面截图）',
+  testWidgets('完全访问：图标 warning 橙（2026-11-28 图标化后仅图标）',
       (tester) async {
     await tester.pumpWidget(_host(
         _RowsApp(_rows(), config: {'mode': 'yolo'}),
@@ -196,8 +196,6 @@ void main() {
     final icon = tester.widget<Icon>(find.byIcon(Icons.gpp_maybe_outlined));
     expect(icon.color, AppThemeSpec.light.colors.warning,
         reason: '官方 yolo 选中→text-warning（浅色 AA 加深档 #B45309）');
-    final label = tester.widget<Text>(find.text('完全访问'));
-    expect(label.style!.color, AppThemeSpec.light.colors.warning);
   });
 
   testWidgets('并行：完全访问+计划同屏共存（e2e {yolo,planEnabled:true}）',
@@ -206,7 +204,7 @@ void main() {
         _RowsApp(_rows(), config: {'mode': 'yolo', 'planEnabled': true}),
         const ConversationPage(sessionId: 's1', title: '模式并行')));
     await _pump(tester);
-    expect(find.text('完全访问'), findsOneWidget);
+    expect(find.byIcon(Icons.gpp_maybe_outlined), findsOneWidget);
     expect(find.byKey(const ValueKey('plan-marker')), findsOneWidget,
         reason: '批核心：计划与权限档并行，不再互斥');
   });
@@ -217,7 +215,7 @@ void main() {
         _RowsApp(_rows(), config: {'mode': 'plan'}),
         const ConversationPage(sessionId: 's1', title: '模式并行')));
     await _pump(tester);
-    expect(find.text('变更前确认'), findsOneWidget,
+    expect(find.byIcon(Icons.front_hand_outlined), findsOneWidget,
         reason: '官方 resolveExecutionState：mode=plan→build+planEnabled');
     expect(find.byKey(const ValueKey('plan-marker')), findsOneWidget);
   });
@@ -228,8 +226,8 @@ void main() {
         const ConversationPage(sessionId: 's1', title: '模式并行'),
         b: Brightness.dark));
     await _pump(tester);
-    final label = tester.widget<Text>(find.text('完全访问'));
-    expect(label.style!.color, const Color(0xFFFF8A30),
+    final icon = tester.widget<Icon>(find.byIcon(Icons.gpp_maybe_outlined));
+    expect(icon.color, const Color(0xFFFF8A30),
         reason: '深色 warning=官方 #FF8A30（用户截图实测值）');
   });
 
@@ -240,15 +238,15 @@ void main() {
       await tester.pumpWidget(_host(
           app, const ConversationPage(sessionId: 's1', title: '模式并行')));
       await _pump(tester);
-      expect(find.text('变更前确认'), findsOneWidget);
+      expect(find.byIcon(Icons.front_hand_outlined), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('mode-switch')));
       await _pump(tester);
       await tester.tap(find.byKey(const ValueKey('mode-yolo')));
       await _pump(tester);
       // accepted → 乐观写回 config.mode=yolo（缓存预渲层）→ 挂起清空
       // 药丸仍显示提交档——不再依赖永不失效的 _appliedMode 记账。
-      expect(find.text('完全访问'), findsOneWidget,
-          reason: 'accepted 写回后 config 承载显示值');
+      expect(find.byIcon(Icons.gpp_maybe_outlined), findsOneWidget,
+          reason: 'accepted 写回后 config 承载显示值（图标随档切换）');
     });
 
     testWidgets('A5：计划开关随消息提交后不回摆（修复前红=accepted 清挂起→config 旧值→标记消失）',

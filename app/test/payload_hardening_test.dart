@@ -285,7 +285,7 @@ void main() {
             'contextWindow': {'maxTokens': 200000},
           },
         };
-      await tester.pumpWidget(_host(InfoRow(state: state, modeLabel: '默认')));
+      await tester.pumpWidget(_host(InfoRow(state: state)));
       await _pump(tester);
       expect(tester.takeException(), isNull);
       expect(
