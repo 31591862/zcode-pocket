@@ -62,7 +62,7 @@ class SettingsConversationPage extends StatelessWidget {
               ),
               subtitle: const Text(
                 '回复中代码块的关键字/字符串等着色（对齐官方桌面端，'
-                '浅深两套自动跟随；关闭后恢复纯文本',
+                '浅深两套自动跟随；关闭后恢复纯文本）',
                 style: TextStyle(fontSize: AppType.uiCaption),
               ),
             ),
@@ -162,7 +162,7 @@ class SettingsConversationPage extends StatelessWidget {
                 style: TextStyle(fontSize: AppType.uiBase),
               ),
               subtitle: const Text(
-                '来自本地缓存快照（可能过期，会标注缓存时间）；不额外连接电脑',
+                '实时汇总本账号下在线电脑（最多 3 台，离线电脑零轮询仅在已缓存时展示），退后台自动按策略省电断连',
                 style: TextStyle(fontSize: AppType.uiCaption),
               ),
               value: app.uiPrefs.showOtherComputers,

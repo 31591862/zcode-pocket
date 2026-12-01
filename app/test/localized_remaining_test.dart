@@ -7,12 +7,14 @@ import 'package:zcode_pocket/core/theme.dart';
 import 'package:zcode_pocket/state/app_state.dart';
 import 'package:zcode_pocket/state/app_state_scope.dart';
 import 'package:zcode_pocket/transport/conversation.dart';
+import 'package:zcode_pocket/transport/marketing_client.dart';
 import 'package:zcode_pocket/ui/diff_viewer_page.dart';
 import 'package:zcode_pocket/ui/device_list_page.dart';
 import 'package:zcode_pocket/ui/goal_panel.dart';
 import 'package:zcode_pocket/ui/inline_diff_preview.dart';
 import 'package:zcode_pocket/ui/interaction_banner.dart';
 import 'package:zcode_pocket/ui/login_page.dart';
+import 'package:zcode_pocket/ui/marketing_captcha_page.dart';
 import 'package:zcode_pocket/ui/notify_guide_page.dart';
 import 'package:zcode_pocket/ui/profiles_sheet.dart';
 import 'package:zcode_pocket/ui/conversation_page.dart';
@@ -79,10 +81,7 @@ void main() {
     await tester.pumpWidget(
       AppStateScope(
         app: AppState()..loaded = true,
-        child: MaterialApp(
-          theme: buildAppTheme(),
-          home: const LoginPage(),
-        ),
+        child: MaterialApp(theme: buildAppTheme(), home: const LoginPage()),
       ),
     );
     for (var i = 0; i < 5; i++) {
@@ -132,7 +131,9 @@ void main() {
         app: AppState()..loaded = true,
         child: MaterialApp(
           theme: buildAppTheme(),
-          home: Scaffold(body: GoalPanel(state: state, sessionId: 's1')),
+          home: Scaffold(
+            body: GoalPanel(state: state, sessionId: 's1'),
+          ),
         ),
       ),
     );
@@ -160,8 +161,9 @@ void main() {
     _expectNoMissing('DiffViewerPage');
   });
 
-  testWidgets('英文·NotifyGuidePage 无未翻译项（含 notify-guide-oem-1 各档）',
-      (tester) async {
+  testWidgets('英文·NotifyGuidePage 无未翻译项（含 notify-guide-oem-1 各档）', (
+    tester,
+  ) async {
     L10n.setTestLocale('en-US');
     L10n.collectMissing = true;
     await tester.pumpWidget(
@@ -212,17 +214,23 @@ void main() {
               onPressed: () => showSubagentListSheet(
                 context,
                 sessionId: 's1',
-                openSession: (context, {required sessionId, required title, required readOnly}) async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ConversationPage(
-                        sessionId: sessionId,
-                        title: title,
-                        readOnly: readOnly,
-                      ),
-                    ),
-                  );
-                },
+                openSession:
+                    (
+                      context, {
+                      required sessionId,
+                      required title,
+                      required readOnly,
+                    }) async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ConversationPage(
+                            sessionId: sessionId,
+                            title: title,
+                            readOnly: readOnly,
+                          ),
+                        ),
+                      );
+                    },
               ),
               child: const Text('open'),
             ),
@@ -266,7 +274,9 @@ void main() {
         app: AppState()..loaded = true,
         child: MaterialApp(
           theme: buildAppTheme(),
-          home: Scaffold(body: InteractionBanner(state: state, sessionId: 's1')),
+          home: Scaffold(
+            body: InteractionBanner(state: state, sessionId: 's1'),
+          ),
         ),
       ),
     );
@@ -300,5 +310,29 @@ void main() {
       ),
     );
     _expectNoMissing('InlineDiffPreview');
+  });
+
+  // marketing-native-captcha-1：验证页 WebView 缺席降级态。
+  testWidgets('英文·MarketingCaptchaPage 降级态无未翻译项', (tester) async {
+    MarketingCaptchaPage.debugDisableWebView = true;
+    addTearDown(() => MarketingCaptchaPage.debugDisableWebView = false);
+    L10n.resetForTest();
+    L10n.setTestLocale('en-US');
+    L10n.collectMissing = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: const MarketingCaptchaPage(
+          config: MarketingCaptchaConfig(
+            region: 'cn',
+            prefix: 'no8xfe',
+            sceneId: '11xygtvd',
+          ),
+          language: 'en-US',
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    _expectNoMissing('MarketingCaptchaPage');
   });
 }

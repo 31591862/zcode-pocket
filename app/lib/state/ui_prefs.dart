@@ -118,6 +118,9 @@ class UiPrefs extends ChangeNotifier {
   static const _keyOfficialQuotaCache = 'ui.officialQuotaCache';
   static const _keyLastSeenWhatsNewVersion = 'ui.lastSeenWhatsNewVersion';
 
+  /// 官方福利未领提醒通知开关（默认开；）。
+  static const _keyNotifyWelfare = 'ui.notifyWelfare';
+
   final FlutterSecureStorage _storage;
   bool _showToolCalls = true;
   bool _fabMenuHintShown = false;
@@ -149,6 +152,7 @@ class UiPrefs extends ChangeNotifier {
   bool _muteApprovals = false;
   bool _muteTasks = false;
   bool _muteGoals = false;
+  bool _notifyWelfare = true;
 
   /// 任务完成横幅（默认关——「完成不打断」原语义不变）。
   bool _taskHeadsUp = false;
@@ -190,6 +194,7 @@ class UiPrefs extends ChangeNotifier {
   bool get muteApprovals => _muteApprovals;
   bool get muteTasks => _muteTasks;
   bool get muteGoals => _muteGoals;
+  bool get notifyWelfare => _notifyWelfare;
   bool get taskHeadsUp => _taskHeadsUp;
   String get qrPreviewMode => _qrPreviewMode;
   String get followupMode => _followupMode;
@@ -307,6 +312,7 @@ class UiPrefs extends ChangeNotifier {
         _storage.read(key: _keyUsageQuickLayout), // 32
         _storage.read(key: _keyOfficialQuotaCache), // 33
         _storage.read(key: _keyLastSeenWhatsNewVersion), // 34
+        _storage.read(key: _keyNotifyWelfare), // 35
       ];
       final reads = await Future.wait(
         readFutures.map(
@@ -511,6 +517,7 @@ class UiPrefs extends ChangeNotifier {
       if (seenVer != null && seenVer.isNotEmpty) {
         _lastSeenWhatsNewVersion = seenVer;
       }
+      _notifyWelfare = reads[35] != 'false';
     } catch (e) {
       // 读取失败按默认值走，不阻塞启动（留痕不再静默）。
       debugPrint('[prefs] load-fail: $e');
@@ -600,6 +607,14 @@ class UiPrefs extends ChangeNotifier {
     _taskHeadsUp = value;
     notifyListeners();
     await _persist(_keyTaskHeadsUp, value ? 'true' : 'false');
+  }
+
+  /// 官方福利提醒通知开关（默认值 true，关闭即时停止并清除待领通知）。
+  Future<void> setNotifyWelfare(bool value) async {
+    if (_notifyWelfare == value) return;
+    _notifyWelfare = value;
+    notifyListeners();
+    await _persist(_keyNotifyWelfare, value ? 'true' : 'false');
   }
 
   /// 扫码实时预览模式偏好（qr-preview-oem-1）：auto|preview|no_preview。

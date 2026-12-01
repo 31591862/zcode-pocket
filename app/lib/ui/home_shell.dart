@@ -7,6 +7,7 @@ import '../core/whats_new.dart';
 import '../state/app_state.dart';
 import '../state/app_state_scope.dart';
 import 'pairing_page.dart';
+import 'settings_welfare_page.dart';
 import 'task_center_page.dart';
 
 /// 根入口：无任何档案 → 全屏配对页；有档案 → 任务中心（档案切换在
@@ -76,6 +77,15 @@ class _HomeShellState extends State<HomeShell> {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           );
+        }
+        if (app.pendingOpenWelfare) {
+          app.pendingOpenWelfare = false;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || SettingsWelfarePage.isRouteOpen) return;
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SettingsWelfarePage()),
+            );
+          });
         }
         if (app.profiles.isEmpty && app.phase == LinkPhase.offline) {
           _announcedSwap = false;

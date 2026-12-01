@@ -13,6 +13,7 @@ import 'settings_conversation_page.dart';
 import 'settings_notifications_page.dart';
 import 'settings_security_page.dart';
 import 'settings_voice_page.dart';
+import 'settings_welfare_page.dart';
 import 'subagents_page.dart';
 import 'usage_page.dart';
 
@@ -55,12 +56,16 @@ class SettingsPage extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 132),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          // 放不下折到第二行，不省略（1.0.11 真机走查：窄屏英文下摘要
+          // 被截成「Light · Engl」）；右对齐贴着箭头。
           Flexible(
             child: Text(
               summary,
               translate: false,
-              maxLines: 1,
+              maxLines: 2,
+              textAlign: TextAlign.end,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: AppType.uiXs,
@@ -86,17 +91,19 @@ class SettingsPage extends StatelessWidget {
           child: Container(height: 1, color: context.colors.border),
         ),
       ),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([app.uiPrefs, L10n.changes]),
-        builder: (context, _) => ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          children: [
+      body: SafeArea(
+        top: false,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([app.uiPrefs, L10n.changes]),
+          builder: (context, _) => ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: [
             const AppSectionHeader('账号与功能'),
             ListTile(
               key: const ValueKey('settings-accounts'),
               leading: const Icon(Icons.manage_accounts_outlined, size: 20),
               title: const Text(
-                '账号管理',
+                '账号与电脑',
                 style: TextStyle(fontSize: AppType.uiBase),
               ),
               subtitle: const Text(
@@ -139,6 +146,22 @@ class SettingsPage extends StatelessWidget {
               onTap: () => Navigator.of(
                 context,
               ).push(MaterialPageRoute(builder: (_) => const UsagePage())),
+            ),
+            ListTile(
+              key: const ValueKey('settings-welfare'),
+              leading: const Icon(Icons.card_giftcard_outlined, size: 20),
+              title: const Text(
+                '福利中心',
+                style: TextStyle(fontSize: AppType.uiBase),
+              ),
+              subtitle: const Text(
+                '查看各账号福利活动、领取状态与福利包余量',
+                style: TextStyle(fontSize: AppType.uiCaption),
+              ),
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SettingsWelfarePage()),
+              ),
             ),
             const AppSectionHeader('通用'),
             ListTile(
@@ -253,11 +276,12 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ),
-          ],
+              ],
+            ),
+          ),
         ),
-      ),
-    );
-  }
+      );
+    }
 }
 
 /// 关于行副标题：本机版本（release 含 HEAD 指纹）+ 桌面端版本 + 范围提示。

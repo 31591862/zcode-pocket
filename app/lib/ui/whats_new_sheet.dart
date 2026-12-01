@@ -33,6 +33,11 @@ class WhatsNewSheet extends StatelessWidget {
     'order' => Icons.reorder,
     'settings' => Icons.tune,
     'window' => Icons.picture_in_picture_alt_outlined,
+    'wiring' => Icons.cable_outlined,
+    'gift' => Icons.card_giftcard,
+    'devices' => Icons.devices_outlined,
+    'claim' => Icons.redeem,
+    'relink' => Icons.sync_alt,
     _ => Icons.auto_awesome_outlined,
   };
 

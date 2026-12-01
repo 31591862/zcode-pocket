@@ -61,14 +61,22 @@ Future<void> loadRealFonts() async {
 }
 
 /// 评审主题：真字体注入全部字阶；字体未加载=原主题（断言不受影响）。
+/// 顶栏标题走 appBarTheme.titleTextStyle、不在 textTheme 里——此前没注入，
+/// 采集图的页头标题一直是方块，标题层无法签收（1.0.11 走查三轮都撞上）。
 ThemeData reviewTheme(Brightness brightness) {
   final base = buildAppTheme(brightness);
   if (!_loaded) return base;
+  final titleStyle = base.appBarTheme.titleTextStyle;
   return base.copyWith(
     textTheme: base.textTheme.apply(fontFamily: realFontFamily),
     primaryTextTheme: base.primaryTextTheme.apply(
       fontFamily: realFontFamily,
     ),
+    appBarTheme: titleStyle == null
+        ? base.appBarTheme
+        : base.appBarTheme.copyWith(
+            titleTextStyle: titleStyle.apply(fontFamily: realFontFamily),
+          ),
   );
 }
 
