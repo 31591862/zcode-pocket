@@ -387,6 +387,7 @@ class _ProfileTile extends StatelessWidget {
           trailing: CompositedTransformTarget(
             link: menuLink,
             child: IconButton(
+              key: ValueKey('profiles-menu-${profile.deviceSid}'),
               icon: const Icon(Icons.more_vert, size: 20),
               // 激活等待期禁用重命名/删除——删除正在激活的档案会与
               // _createStack/start 竞态（registry 层有兜底但不该放行）。

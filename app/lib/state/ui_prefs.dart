@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/external_quota.dart';
+import '../transport/id.dart' show generateUuid;
 import '../core/official_account_quota.dart';
 import '../core/oem_vendor.dart'
     show kQrPreviewAuto, normalizeQrPreviewMode;
@@ -110,9 +111,14 @@ class UiPrefs extends ChangeNotifier {
   static const _keyUpdateInAppEnabled = 'ui.updateInAppEnabled';
   static const _keyUpdateLastCheckAt = 'ui.updateLastCheckAt';
 
+  /// 本安装设备标识（官方营销/福利请求 X-Device-Mid，UUID）。
+  static const _keyDeviceMid = 'ui.deviceMid';
   static const _keyUsageQuickLayout = 'ui.usageQuickLayout';
   static const _keyOfficialQuotaCache = 'ui.officialQuotaCache';
   static const _keyLastSeenWhatsNewVersion = 'ui.lastSeenWhatsNewVersion';
+
+  /// 官方福利未领提醒通知开关（默认开；）。
+  static const _keyNotifyWelfare = 'ui.notifyWelfare';
 
   final FlutterSecureStorage _storage;
   bool _showToolCalls = true;
@@ -145,6 +151,7 @@ class UiPrefs extends ChangeNotifier {
   bool _muteApprovals = false;
   bool _muteTasks = false;
   bool _muteGoals = false;
+  bool _notifyWelfare = true;
 
   /// 任务完成横幅（默认关——「完成不打断」原语义不变）。
   bool _taskHeadsUp = false;
@@ -186,12 +193,34 @@ class UiPrefs extends ChangeNotifier {
   bool get muteApprovals => _muteApprovals;
   bool get muteTasks => _muteTasks;
   bool get muteGoals => _muteGoals;
+  bool get notifyWelfare => _notifyWelfare;
   bool get taskHeadsUp => _taskHeadsUp;
   String get qrPreviewMode => _qrPreviewMode;
   String get followupMode => _followupMode;
   bool get voiceRefineEnabled => _voiceRefineEnabled;
   String? get voiceApiKey => _voiceApiKey;
   String get voiceApiProvider => _voiceApiProvider;
+
+  /// 本安装设备标识（marketing-claim-1）：首次读取时生成 UUID 并落盘，
+  /// 之后恒返回同值；Future 记忆化 + 失败态会话内稳定值（存储故障时
+  /// 不逐请求漂移，并发首读也只生成一个）。
+  Future<String>? _deviceMidFuture;
+  Future<String> ensureDeviceMid() =>
+      _deviceMidFuture ??= _ensureDeviceMidRaw();
+
+  Future<String> _ensureDeviceMidRaw() async {
+    try {
+      final existing = await _storage.read(key: _keyDeviceMid);
+      final trimmed = existing?.trim() ?? '';
+      if (trimmed.isNotEmpty) return trimmed;
+      final id = generateUuid();
+      final ok = await _persist(_keyDeviceMid, id);
+      if (!ok) return id; // 写失败：会话内稳定（不重掷）。
+      return id;
+    } catch (_) {
+      return generateUuid(); // 读失败仅此一次——Future 已记忆化不会重掷。
+    }
+  }
 
   /// 上次显式选择的模型（providerId/modelId）与思考档——新建窗口
   /// 默认预选（用户 2026-10-18 需求：不用每次手选）。
@@ -280,6 +309,7 @@ class UiPrefs extends ChangeNotifier {
         _storage.read(key: _keyUsageQuickLayout), // 32
         _storage.read(key: _keyOfficialQuotaCache), // 33
         _storage.read(key: _keyLastSeenWhatsNewVersion), // 34
+        _storage.read(key: _keyNotifyWelfare), // 35
       ];
       final reads = await Future.wait(
         readFutures.map(
@@ -484,6 +514,7 @@ class UiPrefs extends ChangeNotifier {
       if (seenVer != null && seenVer.isNotEmpty) {
         _lastSeenWhatsNewVersion = seenVer;
       }
+      _notifyWelfare = reads[35] != 'false';
     } catch (e) {
       // 读取失败按默认值走，不阻塞启动（留痕不再静默）。
       debugPrint('[prefs] load-fail: $e');
@@ -573,6 +604,14 @@ class UiPrefs extends ChangeNotifier {
     _taskHeadsUp = value;
     notifyListeners();
     await _persist(_keyTaskHeadsUp, value ? 'true' : 'false');
+  }
+
+  /// 官方福利提醒通知开关（默认值 true，关闭即时停止并清除待领通知）。
+  Future<void> setNotifyWelfare(bool value) async {
+    if (_notifyWelfare == value) return;
+    _notifyWelfare = value;
+    notifyListeners();
+    await _persist(_keyNotifyWelfare, value ? 'true' : 'false');
   }
 
   /// 扫码实时预览模式偏好（qr-preview-oem-1）：auto|preview|no_preview。

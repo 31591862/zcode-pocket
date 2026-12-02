@@ -172,6 +172,26 @@ class SettingsNotificationsPage extends StatelessWidget {
                   style: TextStyle(fontSize: AppType.uiCaption),
                 ),
               ),
+              // 官方福利提醒（上游 1.0.11 welfare-notify-1）：只在冷启动/
+              // 回前台按 ≥30 分钟冷却只读检测，零常驻轮询。
+              SwitchListTile(
+                key: const ValueKey('settings-notify-welfare'),
+                value: app.uiPrefs.notifyWelfare,
+                onChanged: (v) => app.setNotifyWelfare(v),
+                secondary: const Icon(
+                  Icons.card_giftcard_outlined,
+                  size: 24,
+                  color: kSettingsIconOrange,
+                ),
+                title: const Text(
+                  '官方福利提醒',
+                  style: TextStyle(fontSize: AppType.uiBase),
+                ),
+                subtitle: const Text(
+                  '检测到已登录账号有未领官方福利时推送提醒（冷却防打扰，最多 3 次），点按直达福利中心',
+                  style: TextStyle(fontSize: AppType.uiCaption),
+                ),
+              ),
             ]),
             settingsGroupLabel(context, '台账与保障'),
             settingsGroupCard(context, isDark, [

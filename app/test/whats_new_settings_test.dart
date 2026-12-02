@@ -1,9 +1,10 @@
-// v1.0.10 设置页瘦身（四组具象结构）+ 版本更新后首页「更新说明（精选截图）」弹层测试：
+// v1.0.11 更新说明（连线图/福利中心/多电脑首页）+ v1.0.10 设置页瘦身（四组具象结构）+ 版本更新后首页「更新说明（精选截图）」弹层测试：
 // - normalizeReleaseSemver / decideWhatsNewAction 全边界（新装静默、升级首弹、已读不弹、开发版不弹）
 // - UiPrefs.lastSeenWhatsNewVersion 持久化往返
 // - fork SettingsPage 分组结构（外观行锚定下拉）+ SettingsConversationPage + AboutZcodePocketPage
 // - TaskCenterPage 升级自动弹出一次（含应用锁解开后才弹）、新装静默不打扰、点击预览大图与 EN 320dp 零溢出
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,9 +90,9 @@ class _TestApp extends AppState {
 void main() {
   group('WhatsNew 纯逻辑与持久化', () {
     test('normalizeReleaseSemver 解析正式版与忽略开发占位版', () {
-      expect(normalizeReleaseSemver('1.0.10'), '1.0.10');
-      expect(normalizeReleaseSemver('1.0.10-415bfa3e6490'), '1.0.10');
-      expect(normalizeReleaseSemver('v1.0.10+2026112501'), '1.0.10');
+      expect(normalizeReleaseSemver('1.0.11'), '1.0.11');
+      expect(normalizeReleaseSemver('1.0.11-415bfa3e6490'), '1.0.11');
+      expect(normalizeReleaseSemver('v1.0.11+2026112501'), '1.0.11');
       expect(normalizeReleaseSemver('0.1.0-abc123'), isNull);
       expect(normalizeReleaseSemver(''), isNull);
       expect(normalizeReleaseSemver(null), isNull);
@@ -101,7 +102,7 @@ void main() {
       // 全新安装（无电脑无账号无历史记录）→ 静默记录，不打断配对
       expect(
         decideWhatsNewAction(
-          appVersion: '1.0.10-abcdef',
+          appVersion: '1.0.11-abcdef',
           lastSeenVersion: null,
           hasExistingSetup: false,
         ),
@@ -110,7 +111,7 @@ void main() {
       // 从旧版（无字段但已有配对电脑/账号）升级 → 弹一次
       expect(
         decideWhatsNewAction(
-          appVersion: '1.0.10-abcdef',
+          appVersion: '1.0.11-abcdef',
           lastSeenVersion: null,
           hasExistingSetup: true,
         ),
@@ -119,7 +120,7 @@ void main() {
       // 从旧版本记录升级 → 弹一次
       expect(
         decideWhatsNewAction(
-          appVersion: '1.0.10',
+          appVersion: '1.0.11',
           lastSeenVersion: '1.0.9',
           hasExistingSetup: false,
         ),
@@ -128,8 +129,8 @@ void main() {
       // 已看过本版 → 不再弹
       expect(
         decideWhatsNewAction(
-          appVersion: '1.0.10-abcdef',
-          lastSeenVersion: '1.0.10',
+          appVersion: '1.0.11-abcdef',
+          lastSeenVersion: '1.0.11',
           hasExistingSetup: true,
         ),
         WhatsNewAction.none,
@@ -158,28 +159,28 @@ void main() {
       final prefs = UiPrefs(storage: storage);
       await prefs.load();
       expect(prefs.lastSeenWhatsNewVersion, isNull);
-      await prefs.setLastSeenWhatsNewVersion('1.0.10');
-      expect(prefs.lastSeenWhatsNewVersion, '1.0.10');
+      await prefs.setLastSeenWhatsNewVersion('1.0.11');
+      expect(prefs.lastSeenWhatsNewVersion, '1.0.11');
 
       final reloaded = UiPrefs(storage: storage);
       await reloaded.load();
-      expect(reloaded.lastSeenWhatsNewVersion, '1.0.10');
+      expect(reloaded.lastSeenWhatsNewVersion, '1.0.11');
     });
 
-    test('kCurrentWhatsNew 仅重点项配图（2 项带浅深图，4 项纯文字，含小窗修复）', () {
-      expect(kCurrentWhatsNew.version, '1.0.10');
+    test('kCurrentWhatsNew 仅重点项配图（3 项带浅深图，1 项纯文字：换账号接续）', () {
+      expect(kCurrentWhatsNew.version, '1.0.11');
       final withShots = kCurrentWhatsNew.highlights
           .where((h) => h.hasScreenshot)
           .toList();
       final textOnly = kCurrentWhatsNew.highlights
           .where((h) => !h.hasScreenshot)
           .toList();
-      expect(withShots, hasLength(2));
-      expect(textOnly, hasLength(4));
+      expect(withShots, hasLength(3));
+      expect(textOnly, hasLength(1));
       // 用户可见的缺陷修复也要进更新说明，不能只有新功能。
       expect(
         textOnly.map((h) => h.title),
-        contains('小窗模式白屏修复'),
+        contains('电脑端换账号后手机自动接续'),
       );
       for (final item in withShots) {
         expect(item.lightImageAsset, endsWith('.webp'));
@@ -252,7 +253,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('about-whats-new')));
       await tester.pumpAndSettle();
       expect(find.byType(WhatsNewSheet), findsOneWidget);
-      expect(find.text('已更新到 v1.0.10'), findsOneWidget);
+      expect(find.text('已更新到 v1.0.11'), findsOneWidget);
       expect(find.byKey(const ValueKey('whats-new-shot-0')), findsOneWidget);
 
       // 点击截图卡片打开大图预览并关闭
@@ -276,7 +277,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       await tester.pumpAndSettle();
-      expect(find.text('Updated to v1.0.10'), findsOneWidget);
+      expect(find.text('Updated to v1.0.11'), findsOneWidget);
       expect(tester.takeException(), isNull);
       expect(L10n.missingTranslations, isEmpty);
 
@@ -306,7 +307,7 @@ void main() {
     ) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('companion/appinfo'),
-        (_) async => {'versionName': '1.0.10-abcdef12'},
+        (_) async => {'versionName': '1.0.11-abcdef12'},
       );
       addTearDown(() {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -351,7 +352,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 80));
       }
       expect(find.byType(WhatsNewSheet), findsNothing);
-      expect(prefs1.lastSeenWhatsNewVersion, '1.0.10');
+      expect(prefs1.lastSeenWhatsNewVersion, '1.0.11');
 
       // 2) 重建首页：已读同版本绝不再弹
       await tester.pumpWidget(const SizedBox.shrink());
@@ -393,7 +394,7 @@ void main() {
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 80));
       }
-      expect(prefs2.lastSeenWhatsNewVersion, '1.0.10');
+      expect(prefs2.lastSeenWhatsNewVersion, '1.0.11');
       expect(find.byType(WhatsNewSheet), findsNothing);
 
       // 模拟首次配对完成切入 TaskCenterPage：不得弹出更新说明
@@ -498,7 +499,7 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({'real_secret_sentinel': 'keep'});
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('companion/appinfo'),
-        (_) async => {'versionName': '1.0.10-abcdef12'},
+        (_) async => {'versionName': '1.0.11-abcdef12'},
       );
       addTearDown(() {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -535,7 +536,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(Brightness.light),
-          home: const AboutZcodePocketPage(versionOverride: '1.0.10'),
+          home: const AboutZcodePocketPage(versionOverride: '1.0.11'),
         ),
       );
       await tester.pumpAndSettle();

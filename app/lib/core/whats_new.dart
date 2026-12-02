@@ -53,48 +53,38 @@ class WhatsNewRelease {
 
 /// 当前随包发布的版本更新说明（发下一版时替换为新版本内容与精选截图）。
 const WhatsNewRelease kCurrentWhatsNew = WhatsNewRelease(
-  version: '1.0.10',
-  headline: '首页用量速览、已保存工作流一键启动与设置入口调整',
+  version: '1.0.11',
+  headline: '账号与电脑连线图、福利中心与多电脑首页汇总',
   highlights: [
     WhatsNewHighlight(
-      iconName: 'usage',
-      title: '首页「用量速览」与多账号聚合',
+      iconName: 'wiring',
+      title: '「账号与电脑」连线图',
       description:
-          '首页顶栏新增用量速览，同屏查看官方 GLM Coding Plan、激活态 Start Plan 福利包（桌面离线也可直连查看）与多账号缓存；点右上角 + 可自定义排序、显隐，并按需添加外部套餐额度查询（支持 Kimi Coding、OpenCode Go、GLM Coding Plan 直连、小米 MiMo Token Plan、Ollama Cloud、Command Code，查询方式与开源工具 cc-switch 的实现同类；仅查剩余额度，订阅与模型配置请在桌面端完成）。',
-      lightImageAsset: 'assets/whats_new/usage_quick_light.webp',
-      darkImageAsset: 'assets/whats_new/usage_quick_dark.webp',
+          '设置里的账号管理页改为左账号、右电脑的关系图：蓝色表示当前激活，实线与虚线区分是否真的连通；电脑端换了账号会画出跨行改绑关系，点一下就能改绑并接上。',
+      lightImageAsset: 'assets/whats_new/wiring_light.webp',
+      darkImageAsset: 'assets/whats_new/wiring_dark.webp',
     ),
     WhatsNewHighlight(
-      iconName: 'workflow',
-      title: '已保存工作流一键启动',
+      iconName: 'gift',
+      title: '福利中心与官方福利提醒',
       description:
-          '任务主页侧边抽屉工具行新增「工作流」入口（已保存工作流），按当前项目与全局分类浏览，支持无参一键运行或填写参数校验后直接启动。',
-      lightImageAsset: 'assets/whats_new/saved_workflows_light.webp',
-      darkImageAsset: 'assets/whats_new/saved_workflows_dark.webp',
+          '设置新增「福利中心」，一屏查看本机全部账号的福利包余量与活动，逐账号确认领取（领取前需完成简单口算与官方安全验证）；通知设置可开启「官方福利提醒」，未领福利按冷却与夜间免打扰规则提醒，点通知直达福利中心。',
+      lightImageAsset: 'assets/whats_new/welfare_center_light.webp',
+      darkImageAsset: 'assets/whats_new/welfare_center_dark.webp',
     ),
     WhatsNewHighlight(
-      iconName: 'vision',
-      title: '模型「视觉」标签对齐桌面与工作流分组',
+      iconName: 'devices',
+      title: '同账号多电脑首页实时汇总',
       description:
-          '四处模型选择弹层的「视觉」标签紧跟模型名称右侧并提亮深色对比度；工作流模型列表支持按提供方/套餐折叠分组。',
+          '开启「首页显示其他电脑任务」后，首页实时汇总当前账号下最多 3 台在线电脑的项目与任务，卡片与项目组标明所属电脑；新建任务时也能直接切换电脑。',
+      lightImageAsset: 'assets/whats_new/home_multi_light.webp',
+      darkImageAsset: 'assets/whats_new/home_multi_dark.webp',
     ),
     WhatsNewHighlight(
-      iconName: 'order',
-      title: '项目顺序默认跟随桌面端',
+      iconName: 'relink',
+      title: '电脑端换账号后手机自动接续',
       description:
-          '主页项目默认同步桌面侧栏拖动顺序，仍保留本机拖动微调与「恢复跟随桌面」一键复位。',
-    ),
-    WhatsNewHighlight(
-      iconName: 'settings',
-      title: '设置入口微调',
-      description:
-          '保留「外观 / 偏好 / 功能 / 安全 / 关于」分组与一级页主题、语言下拉；「首页显示其他电脑任务」迁入「对话与首页」，更新与应用内更新开关归入「关于」，并新增本版更新说明回看入口。',
-    ),
-    WhatsNewHighlight(
-      iconName: 'window',
-      title: '小窗模式白屏修复',
-      description:
-          '部分机型把应用挂到系统小窗后整页空白、只剩悬浮按钮；现已修正被错误放大的顶部安全区，小窗内可正常使用。',
+          '电脑端退出并登录另一个账号后，手机不再一直停在「等待桌面端确认」：会识别这台电脑的新账号并给出「换账号重连」，点一下即接上；同一账号下换了设备身份则自动接上。',
     ),
   ],
 );

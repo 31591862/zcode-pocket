@@ -11,6 +11,7 @@ import 'settings_security_page.dart';
 import 'settings_conversation_page.dart';
 import 'settings_notifications_page.dart';
 import 'settings_voice_page.dart';
+import 'settings_welfare_page.dart';
 import 'subagents_page.dart';
 import 'anchored_menu.dart';
 import 'settings_style.dart';
@@ -231,6 +232,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               ListTile(
+                key: const ValueKey('settings-notifications'),
                 leading: const Icon(
                   Icons.notifications_outlined,
                   size: 24,
@@ -330,6 +332,28 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: const Icon(Icons.chevron_right, size: 18),
                 onTap: () => Navigator.of(context)
                     .push(MaterialPageRoute(builder: (_) => const UsagePage())),
+              ),
+              // 福利中心（上游 1.0.11）：设置页集中查看/领取各账号福利
+              // （fork 抽屉自研领取卡保留，两套入口并存）。
+              ListTile(
+                key: const ValueKey('settings-welfare'),
+                leading: const Icon(
+                  Icons.card_giftcard_outlined,
+                  size: 24,
+                  color: _iconOrange,
+                ),
+                title: const Text(
+                  '福利中心',
+                  style: TextStyle(fontSize: AppType.uiBase),
+                ),
+                subtitle: const Text(
+                  '查看各账号福利活动、领取状态与福利包余量',
+                  style: TextStyle(fontSize: AppType.uiCaption),
+                ),
+                trailing: const Icon(Icons.chevron_right, size: 18),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SettingsWelfarePage()),
+                ),
               ),
             ]),
             _groupLabel(context, '安全'),

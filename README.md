@@ -65,8 +65,29 @@ https://github.com/user-attachments/assets/4e81ba59-6d69-4316-a5fc-67955c261c47
 
 - Multi-computer / multi-account management (parallel online, isolated
   profiles, computer nicknames, read-only task snapshots of other computers)
+- Account ↔ computer wiring view in Settings: a two-column account/computer
+  graph shows bindings, online state, and account switches; tap to switch or
+  rebind, with multiple computers per account at a glance
+- Live multi-computer home summary: with "Show tasks from other computers"
+  enabled, the home screen aggregates projects and tasks from up to 3 online
+  computers of the active account, with computer badges on cards and groups;
+  switch computers when creating a task
 - Task home: all tasks grouped by time/project, project ordering (follows
   the desktop sidebar by default), pin, archive, batch actions
+- Official rewards: Settings → Welfare Center lists reward package balances
+  and campaign status across signed-in accounts for manual, account-by-account
+  claiming (no batch "claim all" button); the fork-original drawer claim card
+  is kept, while no promo/claim card is mounted on the home screen. Claiming from Welfare Center first
+  requires explicit account/reward confirmation and a quick arithmetic check
+  before the official Aliyun Captcha 2.0 check (usually automatic, or a slide
+  puzzle when requested), alongside cooldown-limited local "Official reward
+  notifications" that jump straight to Welfare Center. Viewing and claiming
+  connect directly to the official ZCode service from the phone (not via the
+  desktop); requests report the official client's version string (the service
+  only delivers to and accepts official client versions), while platform, app
+  name, and other identity headers truthfully report this app. If the official
+  service changes its policy or requests removal, direct mobile claiming will
+  be removed promptly
 - Conversations: streaming output, tool-call display, approvals, subagent
   list & drill-down, context compaction, in-conversation full-text search,
   notification deep links
@@ -120,11 +141,11 @@ upstream. The main differences:
 
 **Feature differences**
 
-- The marketing benefits card is a fork-original **fully functional claim
-  flow**: drawer-bottom card hits the marketing API directly → the phone
-  completes the Aliyun captcha → the desktop executes the claim (upstream
-  ships a read-only reminder card that redirects to the desktop; not
-  adopted in this fork)
+- Official rewards: the upstream 1.0.11 Welfare Center (per-account reward
+  lookup/claiming plus cooldown-limited reminders) is adopted, and the
+  fork-original drawer claim card is kept (direct marketing API + phone-side
+  Aliyun captcha + desktop-executed claim). The upstream home claim card is
+  not mounted — the home screen stays free of promo cards
 - Automatic backfill of headerless window heads (200-row pages): the file
   change card of a huge turn appears without manual scrolling
 - Model panel: the background refresh chain re-pulls the task catalog
@@ -198,6 +219,7 @@ desktop **3.16+**):
 
 | Desktop version | Status |
 |---|---|
+| 4.1.2 | Assessed against the official installer package: zero breaking changes, no adaptation needed; verified on device |
 | 4.0.0 | Assessed against official sources and the installer package: zero breaking changes, no adaptation needed; verified on device |
 | 3.19.1 | Assessed against the official installer package: zero breaking changes, no adaptation needed; verified on device |
 | 3.19.0 | Assessed against the official installer package: zero breaking changes, no adaptation needed; verified on device |

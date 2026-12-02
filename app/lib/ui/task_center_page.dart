@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import '../core/breakpoints.dart';
 import '../core/payload_guard.dart' show intOf;
 import '../core/system_inset.dart';
+import '../core/text_layout.dart';
 import '../core/theme.dart';
 import '../core/whats_new.dart';
 import 'workflow_dashboards.dart' show workflowRunStatusWord;
@@ -19,6 +20,7 @@ import 'conversation_message_cells.dart'
 import '../state/app_state.dart';
 import '../state/app_state_scope.dart';
 import '../state/cache_policy.dart';
+import '../state/computer_stack.dart';
 import '../state/task_list.dart';
 import '../transport/conversation.dart';
 import '../transport/project_tree.dart';
@@ -34,6 +36,7 @@ import 'automation_page.dart';
 import 'conversation_page.dart';
 import 'directory_picker_sheet.dart';
 import 'drawer_claim_card.dart';
+import 'device_list_page.dart';
 import 'pairing_page.dart';
 import 'profiles_sheet.dart';
 import 'settings_page.dart';
@@ -134,20 +137,52 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
   /// 前的第二次 onTap 会推入第二层会话页（返回键要按两次）。
   bool _sessionPushing = false;
 
-  void _enterMultiSelect(String taskId, [String? workspaceKey]) => setState(() {
-    _multiSelectMode = true;
-    _selectedTaskIds.add(taskId);
-    _selectedTaskWorkspaceKeys[taskId] = workspaceKey;
-  });
-
-  void _toggleTaskSelected(String taskId, String? workspaceKey) => setState(() {
-    if (_selectedTaskIds.remove(taskId)) {
-      _selectedTaskWorkspaceKeys.remove(taskId);
-    } else {
+  void _enterMultiSelect(
+    String taskId, [
+    String? workspaceKey,
+    String? deviceSid,
+  ]) {
+    final activeSid = AppStateScope.of(context).activeProfile?.deviceSid;
+    if (deviceSid != null &&
+        deviceSid.isNotEmpty &&
+        activeSid != null &&
+        deviceSid != activeSid) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('多选暂仅支持当前活跃电脑，请先切换电脑')),
+      );
+      return;
+    }
+    setState(() {
+      _multiSelectMode = true;
       _selectedTaskIds.add(taskId);
       _selectedTaskWorkspaceKeys[taskId] = workspaceKey;
+    });
+  }
+
+  void _toggleTaskSelected(
+    String taskId,
+    String? workspaceKey, [
+    String? deviceSid,
+  ]) {
+    final activeSid = AppStateScope.of(context).activeProfile?.deviceSid;
+    if (deviceSid != null &&
+        deviceSid.isNotEmpty &&
+        activeSid != null &&
+        deviceSid != activeSid) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('多选暂仅支持当前活跃电脑，请先切换电脑')),
+      );
+      return;
     }
-  });
+    setState(() {
+      if (_selectedTaskIds.remove(taskId)) {
+        _selectedTaskWorkspaceKeys.remove(taskId);
+      } else {
+        _selectedTaskIds.add(taskId);
+        _selectedTaskWorkspaceKeys[taskId] = workspaceKey;
+      }
+    });
+  }
 
   void _exitMultiSelect() => setState(() {
     _multiSelectMode = false;
@@ -394,7 +429,8 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     }
     if (app.appLock.locked ||
         app.pendingOpenTask != null ||
-        app.pendingShortcutAction != null) {
+        app.pendingShortcutAction != null ||
+        app.pendingOpenWelfare) {
       return;
     }
     final route = ModalRoute.of(context);
@@ -442,7 +478,8 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
               _launchNavInFlight ||
               !stillCurrent ||
               app.pendingOpenTask != null ||
-              app.pendingShortcutAction != null) {
+              app.pendingShortcutAction != null ||
+              app.pendingOpenWelfare) {
             return;
           }
           _whatsNewHandled = true;
@@ -751,6 +788,16 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
   /// zcodeTask 操作带 activeWorkspace scope，执行前切到任务所属工作区。
   Future<void> _ensureTaskContext(Map<String, dynamic> task) async {
     final app = AppStateScope.of(context);
+    final targetSid = '${task['deviceSid'] ?? ''}'.trim();
+    if (targetSid.isNotEmpty && targetSid != app.activeProfile?.deviceSid) {
+      final profile = app.profileOf(targetSid);
+      if (profile == null) throw StateError('找不到目标电脑档案');
+      await app.activate(profile);
+      if (!mounted) return;
+      if (app.activeProfile?.deviceSid != targetSid) {
+        throw StateError('未能切换到目标电脑');
+      }
+    }
     final key = taskWorkspaceKey(task);
     if (key == null || key == workspaceKeyOf(app.activeWorkspace ?? const {})) {
       return;
@@ -782,8 +829,12 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     _showTaskActions(
       context,
       taskHomeEntry(task),
-      // 选择集携带行级工作区键：跨区任务/搜索行的批量操作按行归属执行。
-      onEnterMultiSelect: (id) => _enterMultiSelect(id, taskWorkspaceKey(task)),
+      // 选择集携带行级工作区键与电脑 SID：跨电脑任务多选在入口护栏拦截。
+      onEnterMultiSelect: (id) => _enterMultiSelect(
+        id,
+        taskWorkspaceKey(task),
+        task['deviceSid'] as String?,
+      ),
       ensureContext: () => _ensureTaskContext(task),
     );
   }
@@ -824,6 +875,23 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     if (_taskNavigationPending) return;
     setState(() => _taskNavigationPending = true);
     final app = AppStateScope.of(context);
+    final targetSid = '${task['deviceSid'] ?? ''}'.trim();
+    if (targetSid.isNotEmpty && targetSid != app.activeProfile?.deviceSid) {
+      final profile = app.profileOf(targetSid);
+      if (profile == null) {
+        if (mounted) setState(() => _taskNavigationPending = false);
+        return;
+      }
+      await app.activate(profile);
+      if (!mounted) return;
+      if (app.activeProfile?.deviceSid != targetSid) {
+        setState(() => _taskNavigationPending = false);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('切换目标电脑未完成，请重试')),
+        );
+        return;
+      }
+    }
     final key = '${task['workspaceIdentity'] ?? task['workspacePath'] ?? ''}'
         .trim();
     final ws = app.workspaces
@@ -897,7 +965,9 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     // 只有完全无可选上下文时才拦截。
     if (app.conversation == null &&
         app.sidebarProjects.isEmpty &&
-        app.workspaces.isEmpty) {
+        app.workspaces.isEmpty &&
+        !(app.uiPrefs.showOtherComputers &&
+            app.homeLiveOnlineProfiles.length > 1)) {
       TopNotice.show(message: '该电脑还在重连，稍后再试');
       return;
     }
@@ -1049,13 +1119,19 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
           ),
         );
         // 提示条收敛（2026-11-20 用户反馈"悬浮条难看/遮挡"）：
-        // 连接中/重连中/等待确认这类瞬时状态移到顶栏标题副行（不占列表、
-        // 不遮挡内容）；此处只保留**带动作的终态**（失效/被踢/失败）。
+        // 连接中/重连中这类瞬时状态移到顶栏标题副行（不占列表、不遮挡
+        // 内容）；此处保留**带动作的终态**（失效/被踢/失败），以及
+        // 上游 1.0.11 桌面目标结论态（换账号重连/选择连接/不在线——
+        // 等待桌面但已查到这台电脑的下落时必须有主动作入口）。
         final terminalPhase =
             app.phase == LinkPhase.invalid ||
             app.phase == LinkPhase.kicked ||
             app.phase == LinkPhase.error;
-        final banner = _taskNavigationPending || !terminalPhase
+        // 等待桌面确认整段交给横幅（上游 1.0.11 含「刷新」重查下落；
+        // 顶栏副行不再重复同一句）。
+        final waitingBanner = app.phase == LinkPhase.waitingDesktop;
+        final banner =
+            _taskNavigationPending || !(terminalPhase || waitingBanner)
             ? const SizedBox.shrink()
             : _PhaseBanner();
         void openSettings() =>
@@ -1299,7 +1375,7 @@ class _DualPaneEmpty extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            collapsed ? tr('任务列表已收起') : tr('从左侧选择任务，或点「新建」开始'),
+            collapsed ? tr('任务列表已收起') : tr('从左侧选择任务，或点「新建任务」开始'),
             style: TextStyle(
               fontSize: AppType.uiSm,
               color: context.colors.foregroundSubtle,
@@ -1473,11 +1549,9 @@ Widget? _appBarLinkStatus(AppState app, BuildContext context) {
       context.colors.linkBlue,
     ),
     LinkPhase.connecting => (Icons.sync, '连接中…', context.colors.linkBlue),
-    LinkPhase.waitingDesktop => (
-      Icons.hourglass_top,
-      '等待桌面端确认…',
-      context.colors.linkBlue,
-    ),
+    // 等待桌面确认由首页状态横幅承载（含「刷新」/换账号动作）；
+    // 顶栏副行只保留连接中/重连中，避免同句重复。
+    LinkPhase.waitingDesktop => (null, null, null),
     _ => (null, null, null),
   };
   if (icon == null || text == null || color == null) return null;
@@ -1894,6 +1968,60 @@ class _HomeDrawerState extends State<_HomeDrawer> {
   }
 }
 
+/// 首页等待桌面态的两个入口（状态横幅、缓存条）共用：按解析结论派发
+/// 用户动作。换账号＝改指到另一账号下的同一台机器；多连接＝去设备列表
+/// 挑一个；其余（不在线／尚无结论）＝立即重查这台电脑的下落。
+Future<void> actOnDesktopTarget(BuildContext context, AppState app) async {
+  switch (app.desktopTarget?.kind) {
+    case DesktopTargetKind.movedToAccount:
+      await app.reconnectDesktopToTarget();
+    case DesktopTargetKind.ambiguous:
+      final accountId = app.desktopTarget?.accountId;
+      if (!context.mounted) return;
+      await Navigator.of(
+        context,
+      ).push(
+        MaterialPageRoute<void>(builder: (_) => DeviceListPage(accountId: accountId)),
+      );
+    default:
+      await recheckDesktopFromHome(context, app);
+  }
+}
+
+/// 未配上中继时点「刷新」：此前一律走 refreshWorkspaces——请求排在中继
+/// 出站队列里等 30 秒超时，界面零反馈（真机 5 次点按＝5 条 `request
+/// workspace-list-… timed out`）。改为立即重查下落；仍查不到才回一句。
+Future<void> recheckDesktopFromHome(BuildContext context, AppState app) async {
+  // 中继已连上、只差工作区桥（或在重连）：沿用刷新工作区。
+  if (app.phase == LinkPhase.connecting ||
+      app.phase == LinkPhase.reconnecting) {
+    await app.refreshWorkspaces();
+    return;
+  }
+  final target = await app.recheckDesktopTarget();
+  if (!context.mounted || target != null) return;
+  if (app.phase != LinkPhase.waitingDesktop) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(tr('暂时查不到这台电脑的状态，请稍后再试'))),
+  );
+}
+
+/// 缓存条的文案：只说「这是上次的内容」。结论由顶部状态横幅说一次——
+/// 两条堆叠的横幅各说一遍同一状态属重复（1.0.11 走查）。刷新入口是否
+/// 在这条上见 [bannerOwnsRefresh]。
+const homeStaleStripText = '显示上次同步内容';
+
+/// 顶部状态横幅是否已经带了「刷新」：等待桌面、且不是换账号／多连接
+/// 这两种另有主动作的结论。带了的话缓存条不再放第二处——动作只出现
+/// 一次（换账号重连／选择连接仍在横幅，缓存条保留「刷新」供重查下落）。
+bool bannerOwnsRefresh(AppState app) {
+  if (app.phase != LinkPhase.waitingDesktop) return false;
+  return switch (app.desktopTarget?.kind) {
+    DesktopTargetKind.movedToAccount || DesktopTargetKind.ambiguous => false,
+    _ => true,
+  };
+}
+
 /// 连接状态横幅：非 online 时显示（失效→重扫、被踢→说明、重连中→提示）。
 class _PhaseBanner extends StatelessWidget {
   @override
@@ -1925,6 +2053,41 @@ class _PhaseBanner extends StatelessWidget {
         ),
       );
     }
+    // 等待桌面态：有解析结论就说结论（2026-11-28 真机事故——电脑端换账号
+    // 后这条横幅只会说「等待桌面端确认…」，实际永远等不到；查了各账号
+    // 的设备清单才知道这台机器在别的账号下在线）。
+    (IconData, String, Color, String?) waitingBanner() => switch (
+      app.desktopTarget?.kind
+    ) {
+      DesktopTargetKind.movedToAccount => (
+        Icons.swap_horiz,
+        tr('电脑端已切换到账号「') +
+            (app.desktopTarget?.accountLabel ?? '') +
+            tr('」'),
+        context.colors.warning,
+        tr('换账号重连'),
+      ),
+      DesktopTargetKind.ambiguous => (
+        Icons.devices_other_outlined,
+        tr('这台电脑有多个在线连接'),
+        context.colors.warning,
+        tr('选择连接'),
+      ),
+      DesktopTargetKind.offline => (
+        Icons.computer,
+        tr('电脑端 ZCode 不在线，或换了账号'),
+        context.colors.linkBlue,
+        // 提到「换了账号」却没有任何入口（1.0.11 走查）：给「刷新」＝
+        // 立即重查下落；缓存条不再重复一处。
+        tr('刷新'),
+      ),
+      _ => (
+        Icons.hourglass_top,
+        '等待桌面端确认…（ZCode 需保持运行）',
+        context.colors.linkBlue,
+        tr('刷新'),
+      ),
+    };
     final (icon, text, color, action) = switch (app.phase) {
       LinkPhase.invalid => (
         Icons.qr_code_scanner,
@@ -1950,12 +2113,7 @@ class _PhaseBanner extends StatelessWidget {
         context.colors.linkBlue,
         null,
       ),
-      LinkPhase.waitingDesktop => (
-        Icons.hourglass_top,
-        '等待桌面端确认…（ZCode 需保持运行）',
-        context.colors.linkBlue,
-        null,
-      ),
+      LinkPhase.waitingDesktop => waitingBanner(),
       LinkPhase.error => (
         Icons.error_outline,
         '连接失败',
@@ -1967,6 +2125,7 @@ class _PhaseBanner extends StatelessWidget {
     if (icon == null || text == null || color == null) {
       return const SizedBox.shrink();
     }
+    final textStyle = TextStyle(fontSize: AppType.uiCaption, color: color);
     return Material(
       color: color.withValues(alpha: AppAlpha.light),
       child: InkWell(
@@ -1979,32 +2138,74 @@ class _PhaseBanner extends StatelessWidget {
                   app.takeoverConnection();
                   return;
                 }
+                if (app.phase == LinkPhase.waitingDesktop) {
+                  unawaited(actOnDesktopTarget(context, app));
+                  return;
+                }
                 Navigator.of(
                   context,
                 ).push(MaterialPageRoute(builder: (_) => const PairingPage()));
               },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(fontSize: AppType.uiCaption, color: color),
-                ),
-              ),
-              if (action != null)
-                Text(
-                  action,
-                  style: TextStyle(
-                    fontSize: AppType.uiCaption,
-                    color: color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final actionStyle = textStyle.copyWith(
+                fontWeight: FontWeight.w600,
+              );
+              // 说明与动作同行放得下才同行。放不下时（宽屏双栏左栏只有
+              // 232~320dp、窄屏大字号、长账号名）说明会被挤到按字折行，
+              // 中文账号名就从中间断开——改为动作下沉第二行，说明独占整幅
+              // 宽度。宽度口径与 [Text] 一致（合并默认样式、系统字号缩放）。
+              final actionWidth = action == null
+                  ? 0.0
+                  : naturalLineWidth(
+                          context,
+                          tr(action),
+                          actionStyle,
+                        )
+                        .clamp(0.0, 132.0);
+              final rowTextWidth =
+                  constraints.maxWidth - 32 - 16 - 8 - actionWidth;
+              final stack =
+                  action != null &&
+                  constraints.hasBoundedWidth &&
+                  naturalLineWidth(context, tr(text), textStyle) >
+                      rowTextWidth;
+              final List<Widget> lead = [
+                Icon(icon, size: 16, color: color),
+                const SizedBox(width: 8),
+                Expanded(child: Text(text, style: textStyle)),
+              ];
+              // 宽屏双栏的左栏只有 232~320dp：动作文案限宽折行，不把主
+              // 文案挤成一根细柱（英文「Switch account and reconnect」
+              // 实测溢出 155px）。中文动作都远短于上限，布局零变化。
+              final Widget? actionBox = action == null
+                  ? null
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 132),
+                      child: Text(
+                        action,
+                        maxLines: 2,
+                        textAlign: TextAlign.end,
+                        style: actionStyle,
+                      ),
+                    );
+              if (!stack) {
+                return Row(
+                  children: [...lead, if (actionBox != null) actionBox],
+                );
+              }
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Row(children: lead),
+                  const SizedBox(height: 4),
+                  actionBox!,
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -2095,11 +2296,16 @@ class _TaskHomeView extends StatefulWidget {
   // _TaskCenterPageState 注释）----
   final bool multiSelectMode;
   final Set<String> selectedTaskIds;
-  final void Function(String taskId, String? workspaceKey)?
+  final void Function(String taskId, String? workspaceKey, [String? deviceSid])?
   onToggleTaskSelected;
 
   /// 长按菜单「选择任务」入口（页面级 _enterMultiSelect）。
-  final void Function(String taskId)? onEnterMultiSelect;
+  final void Function(
+    String taskId, [
+    String? workspaceKey,
+    String? deviceSid,
+  ])?
+  onEnterMultiSelect;
 
   // ---- 视图状态（/ 提升到页面级）----
   /// 「最近/项目」页签（页面级持有——本视图在搜索开合/分支切换时销毁
@@ -2176,6 +2382,57 @@ class _TaskHomeViewState extends State<_TaskHomeView> {
   List<Map<String, dynamic>>? _preparedCache;
 
   List<Map<String, dynamic>> _preparedRows(AppState app) {
+    final liveStacks = app.uiPrefs.showOtherComputers
+        ? app.homeLiveStacks
+        : const <ComputerStack>[];
+    if (liveStacks.length > 1) {
+      final activeSid = app.activeProfile?.deviceSid;
+      final multiSig = [
+        for (final stack in liveStacks)
+          (
+            stack.profile.deviceSid,
+            stack.profile.label,
+            stack.workspaceTasks,
+            stack.projectTasks,
+            app.sidebarProjectsFor(stack.profile.deviceSid),
+            stack.workspaceTasks.isEmpty ? stack.taskList?.cards : null,
+            stack.computeStatus(),
+            stack.profile.deviceSid == activeSid,
+          ),
+      ];
+      final cache = _preparedCache;
+      final prev = _preparedInputs;
+      if (cache != null &&
+          prev is List &&
+          prev.length == multiSig.length &&
+          List.generate(multiSig.length, (i) => prev[i] == multiSig[i])
+              .every((e) => e)) {
+        return cache;
+      }
+      final sources = <HomeComputerSource>[
+        for (final stack in liveStacks)
+          HomeComputerSource(
+            deviceSid: stack.profile.deviceSid,
+            deviceLabel: stack.profile.label,
+            workspaceTasks: stack.workspaceTasks,
+            projectTasks: stack.projectTasks,
+            projects: app.sidebarProjectsFor(stack.profile.deviceSid),
+            currentTasks: stack.workspaceTasks.isEmpty
+                ? [
+                    for (final card
+                        in stack.taskList?.cards ?? const <TaskCardData>[])
+                      taskHomeCardRow(card, stack.activeWorkspace ?? const {}),
+                  ]
+                : const <Map<String, dynamic>>[],
+            isPrimary: stack.profile.deviceSid == activeSid,
+            stale: stack.computeStatus() != LinkPhase.online,
+          ),
+      ];
+      final prepared = prepareMultiComputerTaskHomeRows(sources);
+      _preparedInputs = multiSig;
+      _preparedCache = prepared;
+      return prepared;
+    }
     // workspaceTasks 为主集（非空时 currentTasks 整体弃用——惰性构建，
     // 避免主集就绪后 card→map 转换白算）。
     final currentTasks = app.workspaceTasks.isEmpty
@@ -2213,12 +2470,14 @@ class _TaskHomeViewState extends State<_TaskHomeView> {
   /// 聚合缓存读盘 TTL（此前每次 build 都对全部候选电脑
   /// 读盘+JSON 解码——与批4 省电红线相悖）。60s 内同签名直接复用。
   DateTime? _otherLoadedAt;
+  String? _otherLiveExcludeKey;
 
   void _maybeLoadOtherComputers(AppState app) {
     if (!app.uiPrefs.showOtherComputers) {
       // 关闭档清 TTL：否则 60s 内重新打开时 on 分支被 TTL 早退，聚合
       // 区维持 null（关→开 60s 内不加载的实测空窗）。
       _otherLoadedAt = null;
+      _otherLiveExcludeKey = null;
       if (_otherComputers != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() => _otherComputers = null);
@@ -2226,10 +2485,16 @@ class _TaskHomeViewState extends State<_TaskHomeView> {
       }
       return;
     }
+    final liveSids = app.homeLiveActiveComputerSids;
+    final liveKey = (liveSids.toList()..sort()).join(',');
+    if (_otherLiveExcludeKey != liveKey) {
+      _otherLiveExcludeKey = liveKey;
+      _otherLoadedAt = null;
+    }
     final candidates = otherComputerCandidates(
       app.profiles,
       app.activeProfile?.deviceSid,
-    );
+    ).where((p) => !liveSids.contains(p.deviceSid)).toList();
     if (candidates.isEmpty) {
       if (_otherComputers?.isNotEmpty ?? false) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2272,7 +2537,11 @@ class _TaskHomeViewState extends State<_TaskHomeView> {
   }
 
   Widget _buildOtherComputers(AppState app) {
-    final list = _otherComputers;
+    final raw = _otherComputers;
+    final liveSids = app.homeLiveActiveComputerSids;
+    final list = raw
+        ?.where((e) => !liveSids.contains(e.profile.deviceSid))
+        .toList();
     if (!app.uiPrefs.showOtherComputers || list == null || list.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -2771,10 +3040,13 @@ class _TaskHomeViewState extends State<_TaskHomeView> {
                     ),
                   );
                 case TaskHomeItemKind.task:
+                  final rowKey =
+                      '${item.task!['homeRowKey'] ?? item.task!['taskId']}';
+                  final rowTaskId = '${item.task!['taskId']}';
+                  final rowSid = item.task!['deviceSid'] as String?;
                   if (widget.compact) {
-                    final rowTaskId = '${item.task!['taskId']}';
                     return KeyedSubtree(
-                      key: ValueKey('home-task-$rowTaskId'),
+                      key: ValueKey('home-task-$rowKey'),
                       child: _CompactTaskRow.fromCross(
                         task: item.task!,
                         now: widget.now,
@@ -2790,12 +3062,13 @@ class _TaskHomeViewState extends State<_TaskHomeView> {
                             : () => widget.onToggleTaskSelected!(
                                 rowTaskId,
                                 taskWorkspaceKey(item.task!),
+                                rowSid,
                               ),
                       ),
                     );
                   }
                   return KeyedSubtree(
-                    key: ValueKey('home-task-${item.task!['taskId']}'),
+                    key: ValueKey('home-task-$rowKey'),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: _CrossTaskCard(
@@ -2806,7 +3079,7 @@ class _TaskHomeViewState extends State<_TaskHomeView> {
                         onLongPress: widget.onLongPress,
                         multiSelectMode: widget.multiSelectMode,
                         multiSelected: widget.selectedTaskIds.contains(
-                          '${item.task!['taskId']}',
+                          rowTaskId,
                         ),
                         onToggleSelect: widget.onToggleTaskSelected,
                       ),
@@ -2915,12 +3188,15 @@ class _HomeGroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isConversations = item.groupKey == 'conversations';
+    final isConversations =
+        item.groupKey == 'conversations' ||
+        (item.groupKey ?? '').endsWith('::conversations');
     // 优化批 #13：最近视图时间桶也走组头（可折叠）；图标用时钟区分
     // 项目文件夹，桶名是界面文案需要翻译（项目名是数据内容不译）。
     final isRecentBucket = (item.groupKey ?? '').startsWith(
       kTaskHomeRecentGroupPrefix,
     );
+    final deviceLabel = (item.deviceLabel ?? '').trim();
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -2944,15 +3220,52 @@ class _HomeGroupHeader extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  item.title,
-                  translate: isConversations || isRecentBucket,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: AppType.uiCaption,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        item.title,
+                        translate: isConversations || isRecentBucket,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: AppType.uiCaption,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (!isRecentBucket && deviceLabel.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        flex: 0,
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 108),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: context.colors.surface,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            border: Border.all(
+                              color: context.colors.borderFaint,
+                            ),
+                          ),
+                          child: Text(
+                            deviceLabel,
+                            translate: false,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppType.uiXs,
+                              color: context.colors.foregroundSubtle,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               if (item.running > 0) ...[
@@ -3021,6 +3334,47 @@ bool _hasHomeData(AppState app) =>
     app.projectTasks.isNotEmpty ||
     (app.taskList?.cards.isNotEmpty ?? false);
 
+/// 非在线但有上次内容时的首页提示条：不伪装实时，也给手动刷新入口。
+/// 文案只说「上次的内容」，结论交给顶部状态横幅（1.0.11 走查：两条
+/// 堆叠横幅重复陈述同一状态）；内边距、字号与横幅同规格，两条的左缘、
+/// 动作右缘、高度对齐。横幅已带「刷新」时这条不再放第二处。
+class _HomeStaleStrip extends StatelessWidget {
+  final AppState app;
+  const _HomeStaleStrip(this.app);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.linkBlue;
+    final refresh = !bannerOwnsRefresh(app);
+    final textStyle = TextStyle(fontSize: AppType.uiCaption, color: color);
+    return Material(
+      key: const ValueKey('home-stale-strip'),
+      color: color.withValues(alpha: AppAlpha.faint),
+      child: InkWell(
+        onTap: refresh
+            ? () => unawaited(recheckDesktopFromHome(context, app))
+            : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.sync, size: 16, color: color),
+              const SizedBox(width: 8),
+              Expanded(child: Text(homeStaleStripText, style: textStyle)),
+              if (refresh)
+                Text(
+                  tr('刷新'),
+                  key: const ValueKey('home-stale-strip-action'),
+                  style: textStyle.copyWith(fontWeight: FontWeight.w600),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 任务列表：双源合并模型驱动（置顶/运行中/全部三区，归档剔除）。
 class _TaskList extends StatelessWidget {
   final void Function(TaskCardData) onOpen;
@@ -3052,9 +3406,10 @@ class _TaskList extends StatelessWidget {
   final Set<String> selectedTaskIds;
 
   /// 行级工作区键随选择集上报（跨区搜索行/index 未覆盖行的批量归属）。
-  final void Function(String taskId, String? workspaceKey)?
+  final void Function(String taskId, String? workspaceKey, [String? deviceSid])?
   onToggleTaskSelected;
-  final void Function(String taskId)? onEnterMultiSelect;
+  final void Function(String taskId, [String? workspaceKey, String? deviceSid])?
+  onEnterMultiSelect;
 
   // ---- 主页视图状态（ 提升页面级后的透传）----
   final TaskHomeMode homeMode;
@@ -3214,11 +3569,11 @@ class _TaskList extends StatelessWidget {
                 },
               ),
             ),
-            const Positioned(
+            Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: SizedBox.shrink(),
+              child: _HomeStaleStrip(app),
             ),
           ],
         );
@@ -4200,7 +4555,8 @@ class _CrossTaskCard extends StatelessWidget {
   final bool multiSelected;
 
   /// 行级工作区键随选择集上报（批量操作按行归属执行）。
-  final void Function(String taskId, String? workspaceKey)? onToggleSelect;
+  final void Function(String taskId, String? workspaceKey, [String? deviceSid])?
+  onToggleSelect;
 
   /// 搜索态传入：标题命中词高亮（1.0.9 验收②续）。
   final String searchQuery;
@@ -4246,7 +4602,9 @@ class _CrossTaskCard extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          key: ValueKey('cross-task-card-${task['taskId']}'),
+          key: ValueKey(
+            'cross-task-card-${task['homeRowKey'] ?? task['taskId']}',
+          ),
           borderRadius: BorderRadius.circular(AppRadius.sm),
           onTap: multiSelectMode
               ? (onToggleSelect == null
@@ -4254,6 +4612,7 @@ class _CrossTaskCard extends StatelessWidget {
                     : () => onToggleSelect!(
                         '${task['taskId']}',
                         taskWorkspaceKey(task),
+                        task['deviceSid'] as String?,
                       ))
               : () => onOpen(task),
           onLongPress: onLongPress == null ? null : () => onLongPress!(task),
@@ -4408,6 +4767,45 @@ class _CrossTaskCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Row(
                   children: [
+                    if ((task['deviceLabel'] as String?)?.trim().isNotEmpty ==
+                        true) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.colors.surface,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.computer_outlined,
+                              size: 11,
+                              color: context.colors.foregroundSubtle,
+                            ),
+                            const SizedBox(width: 3),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 88),
+                              child: Text(
+                                '${task['deviceLabel']}'.trim(),
+                                translate: false,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppType.uiXs,
+                                  color: context.colors.foregroundSubtle,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (showWorkspaceLabel || updatedAt > 0)
+                        const SizedBox(width: 6),
+                    ],
                     if (showWorkspaceLabel) ...[
                       Icon(
                         Icons.folder_outlined,
@@ -4533,6 +4931,7 @@ class _CompactTaskRow extends StatelessWidget {
     required this.running,
     required this.unread,
     required this.updatedAt,
+    this.deviceLabel,
     this.offPeakTaskId,
     this.workflowRuns = const [],
     this.selectedSessionId,
@@ -4556,6 +4955,7 @@ class _CompactTaskRow extends StatelessWidget {
 
   /// 闲时任务月亮标（官方对位）。
   final String? offPeakTaskId;
+  final String? deviceLabel;
 
   /// 工作流运行行（官方 compact 同款第二行）。
   final List<Map<String, dynamic>> workflowRuns;
@@ -4590,6 +4990,9 @@ class _CompactTaskRow extends StatelessWidget {
         normalizePhase('${task['displayStatus'] ?? task['status'] ?? ''}') ==
         'running',
     unread: task['unreadAt'] != null || task['unread'] == true,
+    deviceLabel: '${task['deviceLabel'] ?? ''}'.trim().isEmpty
+        ? null
+        : '${task['deviceLabel'] ?? ''}'.trim(),
     offPeakTaskId: task['offPeakTaskId'] is String
         ? task['offPeakTaskId'] as String
         : null,
@@ -4741,6 +5144,22 @@ class _CompactTaskRow extends StatelessWidget {
                         color: context.colors.foregroundSubtlest,
                       ),
                       const SizedBox(width: 4),
+                    ],
+                    if ((deviceLabel ?? '').isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 64),
+                        child: Text(
+                          deviceLabel!,
+                          translate: false,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppType.uiXs,
+                            color: context.colors.foregroundSubtle,
+                          ),
+                        ),
+                      ),
                     ],
                     if (timeLabel != null) ...[
                       const SizedBox(width: 8),
@@ -5284,54 +5703,103 @@ Future<void> showNewTaskSheet(
   void Function(String? sessionId, String title)? openDraftRoute,
 }) async {
   final app = AppStateScope.of(context);
-  final currentKey = workspaceKeyOf(app.activeWorkspace ?? const {});
-  final currentProject = currentKey == null
-      ? null
-      : app.projectForKey(currentKey);
-  final currentProjectId = app.conversation == null
-      ? null
-      : (app.activeProjectId ?? '${currentProject?['id'] ?? ''}');
+  final onlineProfiles = app.uiPrefs.showOtherComputers
+      ? app.homeLiveOnlineProfiles
+      : <DeviceProfile>[
+          if (app.activeProfile != null) app.activeProfile!,
+        ];
+  var selectedSid =
+      app.activeProfile?.deviceSid ??
+      (onlineProfiles.isNotEmpty ? onlineProfiles.first.deviceSid : '');
 
-  final projects = [
-    for (final p in app.sidebarProjects)
-      if ('${p['id'] ?? ''}' != conversationsPseudoProjectId &&
-          '${p['id'] ?? ''}' != currentProjectId)
-        p,
-  ];
-  // 选择器按项目最近活跃排序（官方新建工作区选择同向）；无任务的
-  // 项目保持既有本地顺序在后。手动项目顺序仍作用于「项目」分组视图。
-  final lastActivity = <String, int>{};
-  for (final t in app.projectTasks) {
-    final pid = '${t['projectId'] ?? ''}';
-    if (pid.isEmpty) continue;
-    final at = (t['updatedAt'] as num?)?.toInt() ?? 0;
-    if (at > (lastActivity[pid] ?? 0)) lastActivity[pid] = at;
-  }
-  final originalOrder = <String, int>{
-    for (var i = 0; i < projects.length; i++) '${projects[i]['id']}': i,
-  };
-  projects.sort((a, b) {
-    final aid = '${a['id'] ?? ''}';
-    final bid = '${b['id'] ?? ''}';
-    final byActivity = (lastActivity[bid] ?? -1).compareTo(
-      lastActivity[aid] ?? -1,
-    );
-    if (byActivity != 0) return byActivity;
-    return (originalOrder[aid] ?? 0).compareTo(originalOrder[bid] ?? 0);
-  });
-
-  final unclassified = app.unclassifiedTasks;
-  Map<String, dynamic>? unclassifiedSeed;
-  for (final t in unclassified) {
-    final k = taskWorkspaceKey(t) ?? '';
-    if (k.endsWith('workspace\\default') || k.endsWith('workspace/default')) {
-      unclassifiedSeed = t;
-      break;
+  ({
+    DeviceProfile? targetProfile,
+    bool isSelectedCurrent,
+    List<Map<String, dynamic>> projects,
+    List<Map<String, dynamic>> unclassified,
+    Map<String, dynamic>? unclassifiedSeed,
+    String currentLabel,
+    bool showCurrentOption,
+  })
+  resolveComputerData(String sid) {
+    final activeSid = app.activeProfile?.deviceSid;
+    final isSelectedCurrent = sid.isEmpty || sid == activeSid;
+    final stack = sid.isEmpty ? null : app.stackOf(sid);
+    final targetProfile = sid.isEmpty
+        ? app.activeProfile
+        : (app.profileOf(sid) ?? app.activeProfile);
+    final activeWs = isSelectedCurrent
+        ? app.activeWorkspace
+        : stack?.activeWorkspace;
+    final currentKey = workspaceKeyOf(activeWs ?? const {});
+    final currentProject = currentKey == null
+        ? null
+        : (isSelectedCurrent
+              ? app.projectForKey(currentKey)
+              : stack?.projectForKey(currentKey));
+    final currentProjectId = isSelectedCurrent
+        ? (app.conversation == null
+              ? null
+              : (app.activeProjectId ?? '${currentProject?['id'] ?? ''}'))
+        : null;
+    final sidebarList = sid.isEmpty
+        ? app.sidebarProjects
+        : app.sidebarProjectsFor(sid);
+    final projects = [
+      for (final p in sidebarList)
+        if ('${p['id'] ?? ''}' != conversationsPseudoProjectId &&
+            '${p['id'] ?? ''}' != currentProjectId)
+          p,
+    ];
+    final lastActivity = <String, int>{};
+    final ptList = isSelectedCurrent
+        ? app.projectTasks
+        : (stack?.projectTasks ?? const <Map<String, dynamic>>[]);
+    for (final t in ptList) {
+      final pid = '${t['projectId'] ?? ''}';
+      if (pid.isEmpty) continue;
+      final at = (t['updatedAt'] as num?)?.toInt() ?? 0;
+      if (at > (lastActivity[pid] ?? 0)) lastActivity[pid] = at;
     }
+    final originalOrder = <String, int>{
+      for (var i = 0; i < projects.length; i++) '${projects[i]['id']}': i,
+    };
+    projects.sort((a, b) {
+      final aid = '${a['id'] ?? ''}';
+      final bid = '${b['id'] ?? ''}';
+      final byActivity = (lastActivity[bid] ?? -1).compareTo(
+        lastActivity[aid] ?? -1,
+      );
+      if (byActivity != 0) return byActivity;
+      return (originalOrder[aid] ?? 0).compareTo(originalOrder[bid] ?? 0);
+    });
+    final unclassified = isSelectedCurrent
+        ? app.unclassifiedTasks
+        : (stack?.unclassifiedTasks() ?? const <Map<String, dynamic>>[]);
+    Map<String, dynamic>? unclassifiedSeed;
+    for (final t in unclassified) {
+      final k = taskWorkspaceKey(t) ?? '';
+      if (k.endsWith('workspace\\default') || k.endsWith('workspace/default')) {
+        unclassifiedSeed = t;
+        break;
+      }
+    }
+    unclassifiedSeed ??= unclassified.isNotEmpty ? unclassified.first : null;
+    final currentLabel =
+        _workspaceLabelOf(activeWs ?? const {}) ?? '当前工作区';
+    final hasBridge = isSelectedCurrent
+        ? app.conversation != null
+        : (stack?.conversation != null);
+    return (
+      targetProfile: targetProfile,
+      isSelectedCurrent: isSelectedCurrent,
+      projects: projects,
+      unclassified: unclassified,
+      unclassifiedSeed: unclassifiedSeed,
+      currentLabel: currentLabel,
+      showCurrentOption: hasBridge,
+    );
   }
-  unclassifiedSeed ??= unclassified.isNotEmpty ? unclassified.first : null;
-  final currentLabel =
-      _workspaceLabelOf(app.activeWorkspace ?? const {}) ?? '当前工作区';
 
   void openDraft() {
     Navigator.of(context).pop(); // sheet
@@ -5347,7 +5815,11 @@ Future<void> showNewTaskSheet(
     );
   }
 
-  Future<void> switchThen(String label, Future<void> Function() sw) async {
+  Future<void> switchThen(
+    String label,
+    DeviceProfile? targetProfile,
+    Future<void> Function() sw,
+  ) async {
     Navigator.of(context).pop(); // sheet
     var cancelled = false;
     var loadingVisible = true;
@@ -5395,6 +5867,18 @@ Future<void> showNewTaskSheet(
       ),
     );
     try {
+      if (targetProfile != null &&
+          targetProfile.deviceSid != app.activeProfile?.deviceSid) {
+        await app.activate(targetProfile);
+        if (cancelled || !context.mounted) return;
+        if (app.activeProfile?.deviceSid != targetProfile.deviceSid) {
+          closeLoading();
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(content: Text('切换目标电脑未完成，请重试')),
+          );
+          return;
+        }
+      }
       await sw();
     } catch (e) {
       closeLoading();
@@ -5435,6 +5919,11 @@ Future<void> showNewTaskSheet(
     ),
     builder: (sheetCtx) => StatefulBuilder(
       builder: (sheetCtx, setSheetState) {
+        final data = resolveComputerData(selectedSid);
+        final projects = data.projects;
+        final unclassified = data.unclassified;
+        final unclassifiedSeed = data.unclassifiedSeed;
+        final currentLabel = data.currentLabel;
         final q = query.trim().toLowerCase();
         bool matches(String text) =>
             q.isEmpty || text.toLowerCase().contains(q);
@@ -5443,7 +5932,7 @@ Future<void> showNewTaskSheet(
             if (matches('${p['name'] ?? ''} ${primaryRootOf(p) ?? ''}')) p,
         ];
         final showCurrent =
-            app.conversation != null && matches('当前工作区 $currentLabel');
+            data.showCurrentOption && matches('当前工作区 $currentLabel');
         final showUnclassified = matches('无项目对话 任务');
         // 键盘弹出时把选择器整体抬到输入法上方，并按剩余高度约束
         // 列表（此前仅 isScrollControlled，选项变少后会被键盘遮住）。
@@ -5482,6 +5971,38 @@ Future<void> showNewTaskSheet(
                       ),
                     ),
                   ),
+                  if (onlineProfiles.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final p in onlineProfiles)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  key: ValueKey(
+                                    'new-task-computer-${p.deviceSid}',
+                                  ),
+                                  label: Text(
+                                    p.label,
+                                    translate: false,
+                                    style: const TextStyle(
+                                      fontSize: AppType.uiCaption,
+                                    ),
+                                  ),
+                                  selected: p.deviceSid == selectedSid,
+                                  onSelected: (_) {
+                                    setSheetState(() => selectedSid = p.deviceSid);
+                                  },
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   Padding(
                     padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
                     child: TextField(
@@ -5517,30 +6038,37 @@ Future<void> showNewTaskSheet(
                               style: const TextStyle(fontSize: AppType.uiXs),
                             ),
                             dense: true,
-                            onTap: openDraft,
+                            onTap: data.isSelectedCurrent
+                                ? openDraft
+                                : () => switchThen(
+                                    currentLabel,
+                                    data.targetProfile,
+                                    () async {},
+                                  ),
                           ),
                         // 机会项#1（2026-11-08 拍板）：新建项目行——
                         // workspace-create 直发（电脑 ~/ZCodeProject/
                         // <名字> 建目录，同名复用），成功后切换进新项目
                         /// 继续新建对话流程。
-                        ListTile(
-                          key: const ValueKey('new-project-row'),
-                          leading: const Icon(
-                            Icons.create_new_folder_outlined,
-                            size: 20,
+                        if (data.isSelectedCurrent)
+                          ListTile(
+                            key: const ValueKey('new-project-row'),
+                            leading: const Icon(
+                              Icons.create_new_folder_outlined,
+                              size: 20,
+                            ),
+                            title: const Text('新建项目'),
+                            subtitle: const Text(
+                              '在电脑 ZCodeProject 下创建并进入',
+                              style: TextStyle(fontSize: AppType.uiXs),
+                            ),
+                            dense: true,
+                            onTap: () => _createProjectFlow(
+                              sheetCtx,
+                              app,
+                              openDraftRoute: openDraftRoute,
+                            ),
                           ),
-                          title: const Text('新建项目'),
-                          subtitle: const Text(
-                            '在电脑 ZCodeProject 下创建并进入',
-                            style: TextStyle(fontSize: AppType.uiXs),
-                          ),
-                          dense: true,
-                          onTap: () => _createProjectFlow(
-                            sheetCtx,
-                            app,
-                            openDraftRoute: openDraftRoute,
-                          ),
-                        ),
                         // 选择电脑目录（2026-11-19）：project.readDirectory
                         // 浏览桌面文件系统，任意目录 saveProject 注册为
                         // 项目（同根复用）后进入新会话。
@@ -5565,12 +6093,15 @@ Future<void> showNewTaskSheet(
                                 .split(RegExp(r'[\\/]+'))
                                 .where((e) => e.isNotEmpty);
                             final label = segs.isEmpty ? '新项目' : segs.last;
-                            await switchThen(label, () async {
-                              final proj = await app.ensureProjectForDirectory(
-                                picked,
-                              );
-                              await app.switchToProject(proj);
-                            });
+                            await switchThen(
+                              label,
+                              data.targetProfile,
+                              () async {
+                                final proj = await app
+                                    .ensureProjectForDirectory(picked);
+                                await app.switchToProject(proj);
+                              },
+                            );
                           },
                         ),
                         for (final p in visibleProjects)
@@ -5595,6 +6126,7 @@ Future<void> showNewTaskSheet(
                             dense: true,
                             onTap: () => switchThen(
                               '${p['name'] ?? ''}',
+                              data.targetProfile,
                               () => app.switchToProject(p),
                             ),
                           ),
@@ -5614,6 +6146,7 @@ Future<void> showNewTaskSheet(
                                 ? null
                                 : () => switchThen(
                                     '无项目对话',
+                                    data.targetProfile,
                                     () => app.switchToTask(
                                       unclassifiedSeed ?? unclassified.first,
                                       label: '无项目对话',
