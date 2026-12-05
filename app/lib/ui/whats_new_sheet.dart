@@ -38,6 +38,11 @@ class WhatsNewSheet extends StatelessWidget {
     'devices' => Icons.devices_outlined,
     'claim' => Icons.redeem,
     'relink' => Icons.sync_alt,
+    'ios' => Icons.phone_iphone,
+    'diff' => Icons.difference_outlined,
+    'agents' => Icons.smart_toy_outlined,
+    'rewind' => Icons.history,
+    'fix' => Icons.build_outlined,
     _ => Icons.auto_awesome_outlined,
   };
 

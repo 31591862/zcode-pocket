@@ -10,6 +10,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'test_network_policy.dart';
+
 const _kRepo = 'JZYLukis/zcode-pocket';
 
 /// 测试缝：本机 HttpServer 覆盖 API 基址（relay_v2_test 同款先例）。
@@ -128,6 +130,10 @@ class UpdateCheckException implements Exception {
 /// 提示自定）。
 Future<UpdateInfo> fetchLatestRelease() async {
   final base = debugUpdateApiBaseOverride ?? 'https://api.github.com';
+  // 测试环境默认传输不访问非回环地址：未覆盖基址时按网络不可达处理。
+  if (!directOriginAllowedByDefault(Uri.parse(base))) {
+    throw const UpdateCheckException('network-disabled');
+  }
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
   try {
     final req = await client

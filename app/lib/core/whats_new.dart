@@ -22,7 +22,8 @@ class WhatsNewHighlight {
     this.darkImageAsset,
   });
 
-  /// 图标语义键（'usage' | 'workflow' | 'vision' | 'order' | 'settings' | 'window'）。
+  /// 图标语义键（'usage' | 'workflow' | 'vision' | 'order' | 'settings' | 'window'
+  /// | 'ios' | 'diff' | 'agents' | 'rewind' | 'fix' 等，见更新说明弹层的映射表）。
   final String iconName;
   final String title;
   final String description;
@@ -53,44 +54,56 @@ class WhatsNewRelease {
 
 /// 当前随包发布的版本更新说明（发下一版时替换为新版本内容与精选截图）。
 const WhatsNewRelease kCurrentWhatsNew = WhatsNewRelease(
-  version: '1.0.11',
-  headline: '账号与电脑连线图、福利中心与多电脑首页汇总',
+  version: '1.1.0',
+  headline: 'iOS 版（实验性）、文件改动审查入口与子智能体模型三态',
   highlights: [
     WhatsNewHighlight(
-      iconName: 'wiring',
-      title: '「账号与电脑」连线图',
+      iconName: 'ios',
+      title: 'iOS 版（实验性）',
       description:
-          '设置里的账号管理页改为左账号、右电脑的关系图：蓝色表示当前激活，实线与虚线区分是否真的连通；电脑端换了账号会画出跨行改绑关系，点一下就能改绑并接上。',
-      lightImageAsset: 'assets/whats_new/wiring_light.webp',
-      darkImageAsset: 'assets/whats_new/wiring_dark.webp',
+          'iOS 版首次以实验性形式提供：在 GitHub Releases 下载未签名 IPA，用自己的 Apple ID 签名后安装（免费签名每 7 天需重新签名）。前台使用与 Android 版一致，但 iOS 版后台不保持连接、没有应用内更新；安装步骤与限制见项目 README 的「iOS 版」一节。',
+    ),
+    WhatsNewHighlight(
+      iconName: 'diff',
+      title: '会话页常驻「最新一轮文件改动」入口',
+      description:
+          '有文件变更的会话，输入框上方常驻一条紧凑的文件改动入口：点开即可查看本轮改了哪些文件与具体差异，多轮对话期间随时可查，长会话也不再因此跳回底部。需桌面端 4.1.2 及以上；更早的桌面端不显示该入口。',
+      lightImageAsset: 'assets/whats_new/file_changes_entry_light.webp',
+      darkImageAsset: 'assets/whats_new/file_changes_entry_dark.webp',
+    ),
+    WhatsNewHighlight(
+      iconName: 'agents',
+      title: '内置子智能体模型三态',
+      description:
+          '设置 →「子智能体」里，内置的 general-purpose 与 Explore 可选「默认（自动匹配）／跟随主模型／指定模型」，与桌面端保持同步，不再误清桌面端设定的跟随状态。「跟随主模型」需桌面端 4.1.2 及以上。',
+      lightImageAsset: 'assets/whats_new/subagent_tri_state_light.webp',
+      darkImageAsset: 'assets/whats_new/subagent_tri_state_dark.webp',
+    ),
+    WhatsNewHighlight(
+      iconName: 'rewind',
+      title: '编辑重发可选同步回退文件改动',
+      description:
+          '编辑历史提问并重发时，可按需勾选同步回退该轮之后 AI 修改的文件：默认保留文件，勾选后需二次确认。若服务端检测到外部修改而拦截回退，会说明原因，可直接改选「保留文件并重发」，或带着已输入的内容回到编辑框。桌面端 4.0.0 起支持。',
+    ),
+    WhatsNewHighlight(
+      iconName: 'workflow',
+      title: '并行工作流阶段进度与「停驻」状态',
+      description:
+          '工作流运行详情页顶部新增并行阶段概览：当前阶段、已完成与失败数量、分阶段明细，随运行实时更新。子智能体列表与后台工作页可显示「停驻」状态，与持续运行清晰区分。停驻状态需桌面端 4.1.2 及以上。',
+      lightImageAsset: 'assets/whats_new/workflow_phases_light.webp',
+      darkImageAsset: 'assets/whats_new/workflow_phases_dark.webp',
     ),
     WhatsNewHighlight(
       iconName: 'gift',
-      title: '福利中心与官方福利提醒',
+      title: '官方福利功能总开关（默认关闭）',
       description:
-          '设置新增「福利中心」，一屏查看本机全部账号的福利包余量与活动，逐账号确认领取（领取前需完成简单口算与官方安全验证）；通知设置可开启「官方福利提醒」，未领福利按冷却与夜间免打扰规则提醒，点通知直达福利中心。',
-      lightImageAsset: 'assets/whats_new/welfare_center_light.webp',
-      darkImageAsset: 'assets/whats_new/welfare_center_dark.webp',
+          '设置 →「福利中心」新增「官方福利功能」总开关，默认关闭：未开启时首页不展示福利卡，也不会发起任何官方福利查询或领取请求；可随时按需开启。订阅用量查询不受影响。',
     ),
     WhatsNewHighlight(
-      iconName: 'devices',
-      title: '同账号多电脑首页实时汇总',
+      iconName: 'fix',
+      title: '修复与细节',
       description:
-          '开启「首页显示其他电脑任务」后，首页实时汇总当前账号下最多 3 台在线电脑的项目与任务，卡片与项目组标明所属电脑；新建任务时也能直接切换电脑。',
-      lightImageAsset: 'assets/whats_new/home_multi_light.webp',
-      darkImageAsset: 'assets/whats_new/home_multi_dark.webp',
-    ),
-    WhatsNewHighlight(
-      iconName: 'claim',
-      title: '手机端直接领取官方福利',
-      description:
-          '首页的官方福利卡现在可以直接在手机上领取，完成官方安全验证后即刻到账，不必再跑到电脑端操作。',
-    ),
-    WhatsNewHighlight(
-      iconName: 'relink',
-      title: '电脑端换账号后手机自动接续',
-      description:
-          '电脑端退出并登录另一个账号后，手机不再一直停在「等待桌面端确认」：会识别这台电脑的新账号并给出「换账号重连」，点一下即接上；同一账号下换了设备身份则自动接上。',
+          '只带附件不输文字也能直接发送（输入栏右侧自动切换为发送按钮）；子智能体列表翻页与刷新不再丢条目，管理页修复误显示开关、菜单缺失与整页转圈；修复特定时序下会话状态回退、带附件新建任务失败后没有去留提示，以及英文界面的若干细节。',
     ),
   ],
 );

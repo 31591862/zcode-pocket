@@ -206,7 +206,7 @@ Future<void> _narrow(WidgetTester tester) async {
   addTearDown(() => tester.binding.setSurfaceSize(null));
 }
 
-/// marketing-claim-1：主页领取卡插槽假控制器（真状态机见
+/// 早前批次：主页领取卡插槽假控制器（真状态机见
 /// marketing_controller_test；此处只验插槽渲染与零卡零占位）。
 class _SlotMarketing extends MarketingController {
   _SlotMarketing(MarketingDelivery? seed)
@@ -791,10 +791,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // marketing-claim-1：领取卡插槽在主页 header 下方（_TaskHomeView 内）。
+  // 早前批次：领取卡插槽在主页 header 下方（_TaskHomeView 内）。
   testWidgets('领取卡：主页在线态出卡（header 下方）；无卡零占位', (tester) async {
     await _narrow(tester);
     final app = _HomeApp();
+    app.uiPrefs.setWelfareEnabled(true);
     app.tasks = rows();
     app.marketing = _SlotMarketing(
       const MarketingDelivery(
@@ -814,6 +815,7 @@ void main() {
 
     // 无卡：同页零渲染（插槽零高度）。
     final app2 = _HomeApp();
+    app2.uiPrefs.setWelfareEnabled(true);
     app2.tasks = rows();
     app2.marketing = _SlotMarketing(null);
     await tester.pumpWidget(_host(app2));

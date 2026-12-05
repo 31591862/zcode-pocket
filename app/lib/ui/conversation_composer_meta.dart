@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Text;
 
@@ -405,6 +406,9 @@ class ContextDetailsCard extends StatelessWidget {
   }
 }
 
+/// 信息条相邻件的间距（进度条｜数字｜压缩入口｜模式药丸｜计划标记）。
+const double _infoRowGap = 6;
+
 class InfoRow extends StatelessWidget {
   final ConversationState state;
   final String? sessionId;
@@ -465,125 +469,127 @@ class InfoRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
-
-      child: Row(
-        children: [
-          // 2026-10-22 用户反馈改回：用量仪表（进度条+数字）留在本行，
-
-          // 与压缩入口、模式药丸同排（输入卡内嵌方案撤销）——进度条
-
-          // 占满剩余宽度（验收② 2026-10-18 无右坠空白），空态常驻占位。
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-
-              child: LinearProgressIndicator(
-                value: ratio,
-
-                minHeight: 4,
-
-                backgroundColor: context.colors.sidebar,
-
-                valueColor: AlwaysStoppedAnimation(
-                  warn ? context.colors.warning : context.colors.linkBlue,
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 6),
-
-          Text(
-            hasUsage ? '${_fmtK(used.toInt())}/${_fmtK(max.toInt())}' : '0/1000k',
-
-            style: TextStyle(
-              fontSize: AppType.uiSm,
-
-              color: warn
-                  ? context.colors.warning
-                  : context.colors.foregroundSubtlest,
-            ),
-          ),
-
-          if (hasUsage && sessionId != null) ...[
-            // 速赢#1（WR）：compact 入口（桌面 contextUsage 菜单同款语义）。
-
-            if (sessionId != null)
-              SizedBox(
-                width: 26,
-                height: 26,
-                child: IconButton(
-                  key: const ValueKey('compact-entry'),
-                  padding: EdgeInsets.zero,
-                  iconSize: 13,
-                  icon: Icon(
-                    Icons.compress,
-                    color: context.colors.foregroundSubtlest,
+      // 右组（数字/压缩入口/模式药丸/计划标记）宽度上限=行宽−与进度条的
+      // 间距：组内先量固定件本体，模式药丸按剩余上限占位（放得下=本体
+      // 宽度，放不下才让出文字出省略号），组外的进度条吃全部剩余。
+      // 2026-12-05 走查必修：此前药丸在英文界面与进度条按弹性对半分，
+      // 「Ask before changes」被腰斩成「Ask before …」；且没有压缩入口时
+      // 数字紧贴药丸边框。中文带压缩入口的常规态逐像素不变。
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            // 2026-10-22 用户反馈改回：用量仪表（进度条+数字）留在本行，
+            // 与压缩入口、模式药丸同排（输入卡内嵌方案撤销）——进度条
+            // 占满剩余宽度（验收② 2026-10-18 无右坠空白），空态常驻占位。
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 4,
+                  backgroundColor: context.colors.sidebar,
+                  valueColor: AlwaysStoppedAnimation(
+                    warn ? context.colors.warning : context.colors.linkBlue,
                   ),
-                  tooltip: tr('压缩上下文'),
-                  onPressed: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (dialogContext) => AlertDialog(
-                        title: const Text('压缩上下文？'),
-                        content: const Text(
-                          '将把当前对话历史压缩为摘要以释放上下文空间。'
-                          '压缩后早期消息的原文不再可用。',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pop(dialogContext, false),
-                            child: const Text('取消'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(dialogContext, true),
-                            child: const Text('压缩'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (ok != true) return;
-                    try {
-                      await AppStateScope.of(context).compact(sessionId!);
-                      messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text('已发起上下文压缩'),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    } catch (e) {
-                      messenger.showSnackBar(
-                        SnackBar(content: Text('压缩失败：$e')),
-                      );
-                    }
-                  },
                 ),
               ),
-            const SizedBox(width: 6),
-          ],
-          if (L10n.resolvedLocale == 'en-US')
-            Flexible(fit: FlexFit.loose, child: modePill)
-          else
-            modePill,
-
-          // 计划模式标记药丸（批：计划与权限并行——开启时模式药丸
-          // 右侧出「计划」标记，点按回模式面板可关；对位官方 plan
-          // marker 的手机端常显形态）。
-          if (planEnabled) ...[
-            const SizedBox(width: 6),
-
-            ToolbarPill(
-              key: const ValueKey('plan-marker'),
-              icon: Icons.lightbulb_outline,
-              iconColor: context.colors.foreground,
-              label: '计划',
-              outlined: true,
-              onTap: onModeTap,
+            ),
+            const SizedBox(width: _infoRowGap),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: math.max(0.0, constraints.maxWidth - _infoRowGap),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    hasUsage
+                        ? '${_fmtK(used.toInt())}/${_fmtK(max.toInt())}'
+                        : '0/1000k',
+                    style: TextStyle(
+                      fontSize: AppType.uiSm,
+                      color: warn
+                          ? context.colors.warning
+                          : context.colors.foregroundSubtlest,
+                    ),
+                  ),
+                  // 压缩入口在场时紧随数字（图标盒自带留白），其后到药丸的
+                  // 间距与改动前逐像素一致；不在场时该间距落在数字与药丸之间。
+                  if (hasUsage && sessionId != null)
+                    SizedBox(
+                      width: 26,
+                      height: 26,
+                      child: IconButton(
+                        key: const ValueKey('compact-entry'),
+                        padding: EdgeInsets.zero,
+                        iconSize: 13,
+                        icon: Icon(
+                          Icons.compress,
+                          color: context.colors.foregroundSubtlest,
+                        ),
+                        tooltip: tr('压缩上下文'),
+                        onPressed: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('压缩上下文？'),
+                              content: const Text(
+                                '将把当前对话历史压缩为摘要以释放上下文空间。'
+                                '压缩后早期消息的原文不再可用。',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, false),
+                                  child: const Text('取消'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(dialogContext, true),
+                                  child: const Text('压缩'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok != true) return;
+                          try {
+                            await AppStateScope.of(context).compact(sessionId!);
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('已发起上下文压缩'),
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+                          } catch (e) {
+                            messenger.showSnackBar(
+                              SnackBar(content: Text('压缩失败：$e')),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                  const SizedBox(width: _infoRowGap),
+                  // 放得下时按本体宽度占位；空间不足时让出文字（省略号）。
+                  Flexible(fit: FlexFit.loose, child: modePill),
+                  // 计划模式标记药丸（批：计划与权限并行——开启时模式药丸
+                  // 右侧出「计划」标记，点按回模式面板可关；对位官方 plan
+                  // marker 的手机端常显形态）。
+                  if (planEnabled) ...[
+                    const SizedBox(width: _infoRowGap),
+                    ToolbarPill(
+                      key: const ValueKey('plan-marker'),
+                      icon: Icons.lightbulb_outline,
+                      iconColor: context.colors.foreground,
+                      label: '计划',
+                      outlined: true,
+                      onTap: onModeTap,
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }

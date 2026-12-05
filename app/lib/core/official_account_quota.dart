@@ -20,11 +20,12 @@ import 'dart:io';
 
 import 'external_quota.dart';
 import 'l10n.dart';
+import 'test_network_policy.dart';
 import 'usage_format.dart';
 
-/// 官方 Start Plan 余额直连端点（与桌面端 `zcodeEndpoint.ts:384` 一致）。
+/// 官方 Start Plan 余额直连端点（与桌面端 `zcodeEndpoint.ts:384` 一致；4.1.2 复核一致）。
 final Uri kOfficialStartPlanBalanceUri = Uri.parse(
-  'https://zcode.z.ai/api/v1/zcode-plan/billing/balance?app_version=4.0.0',
+  'https://zcode.z.ai/api/v1/zcode-plan/billing/balance?app_version=4.1.2',
 );
 
 /// 本地 Coding Plan 缓存最大保留账号数（防止异常场景无限增长）。
@@ -636,6 +637,11 @@ class OfficialStartPlanDirectClient {
     Uri uri,
     Map<String, String> headers,
   ) async {
+    // 测试环境默认传输只放行回环地址（按网络不可达失败，调用方归入「暂
+    // 不可用」）：测试不得带测试凭据访问官方服务。
+    if (!directOriginAllowedByDefault(uri)) {
+      throw const SocketException('测试环境默认传输不访问非回环地址');
+    }
     if (uri.scheme != 'https' || uri.host != 'zcode.z.ai') {
       throw const FormatException('invalid official start-plan uri');
     }

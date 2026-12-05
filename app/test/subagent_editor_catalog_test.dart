@@ -147,7 +147,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('对抗审查③：空目录（装载窗口期/失败）弹层不崩，仅「继承默认」', (tester) async {
+  testWidgets('对抗审查发现：空目录（装载窗口期/失败）弹层不崩，仅「继承默认」', (tester) async {
     final app = _AgentApp();
     app.optionsOverride = []; // 目录装载失败/在途的空形态
     await tester.pumpWidget(
@@ -176,7 +176,7 @@ void main() {
     expect(find.byType(ConstrainedBox), findsWidgets);
   });
 
-  testWidgets('对抗审查③：英文下模型行「继承默认」label 翻译无中文残留', (tester) async {
+  testWidgets('对抗审查发现：英文下模型行「继承默认」label 翻译无中文残留', (tester) async {
     L10n.setTestLocale('en-US');
     L10n.collectMissing = true;
     addTearDown(L10n.resetForTest);
@@ -236,7 +236,7 @@ void main() {
             'modelProviderId': 'bigmodel-api',
           },
           {
-            // 对抗审查④中1：真·同 provider 同 modelId 变体（dedup 键
+            // 对抗审查发现：真·同 provider 同 modelId 变体（dedup 键
             // 完全相同的多渠道条目）——modelDedupKey 应归并首见，
             // 不产生第二行。
             'value': 'bigmodel-api/glm-5.3-flash',

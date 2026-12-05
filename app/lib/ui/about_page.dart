@@ -321,7 +321,7 @@ class _AboutZcodePocketPageState extends State<AboutZcodePocketPage> {
                 ],
                 const SizedBox(height: 4),
                 Text(
-                  tr('ZCode 桌面端的非官方安卓客户端'),
+                  tr('ZCode 桌面端的非官方手机客户端'),
                   style: TextStyle(
                     fontSize: AppType.uiCaption,
                     color: context.colors.foregroundSubtle,

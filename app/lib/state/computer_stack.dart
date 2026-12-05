@@ -763,7 +763,7 @@ class ComputerStack extends ChangeNotifier {
     _conv = value;
   }
 
-  /// 包装层（三轮审查 /）：demote/close 的清场竞态让在飞
+  /// 包装层（三轮审查）：demote/close 的清场竞态让在飞
   /// 注册以「会话订阅已重置」收场——这里等清场完成后**重试一次**：
   /// 切电脑场景桥仍活，重试即恢复（比 HEAD 的静默泄漏订阅更自愈）；
   /// 关栈场景 transport 已空，重试抛「no active workspace」给页面

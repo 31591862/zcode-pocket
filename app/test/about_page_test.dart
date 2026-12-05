@@ -31,6 +31,9 @@ void main() {
     expect(find.textContaining('社区驱动的第三方客户端'), findsOneWidget);
     expect(find.textContaining('官方服务条款'), findsOneWidget);
     expect(find.textContaining('无遥测'), findsOneWidget);
+    // 副标题平台中性：iOS 版随 1.1.0 公开后，关于页不能自称"安卓客户端"
+    expect(find.text('ZCode 桌面端的非官方手机客户端'), findsOneWidget);
+    expect(find.textContaining('安卓客户端'), findsNothing);
     // 明文缓存披露 + 清除入口与许可行同屏区——
     // 新增内容把许可行挤出首屏（懒构建），断言前先滚到可见。
     expect(find.textContaining('明文 JSON'), findsOneWidget);
@@ -82,6 +85,10 @@ void main() {
     expect(find.text('About ZCode Pocket'), findsOneWidget);
     expect(find.text('Notices'), findsOneWidget);
     expect(find.text('Privacy'), findsOneWidget);
+    expect(
+      find.text('Unofficial mobile client for ZCode desktop'),
+      findsOneWidget,
+    );
     // 锁屏说明入页后许可行落到首屏之外（ListView 懒构建）——先滚到可见。
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('about-project-license')),

@@ -13,7 +13,7 @@ import 'package:zcode_pocket/transport/marketing_client.dart';
 
 /// 按请求头分流的回环服务端（模拟服务端规则）。
 class _StrictServer {
-  _StrictServer({this.gate = '4.0.0'});
+  _StrictServer({this.gate = '4.1.2'});
 
   /// 拉投放的版本门槛。
   final String gate;
@@ -21,7 +21,7 @@ class _StrictServer {
   final claimHeaders = <Map<String, String>>[];
   late Uri origin;
 
-  static Future<_StrictServer> start({String gate = '4.0.0'}) async {
+  static Future<_StrictServer> start({String gate = '4.1.2'}) async {
     final self = _StrictServer(gate: gate);
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -118,7 +118,7 @@ class _StrictServer {
   static bool _acceptedClaim(Map<String, String> h) =>
       h['x-aliyun-captcha-verify-param'] == 'proof-test' &&
       h['x-aliyun-captcha-verify-region'] == 'cn' &&
-      h['x-zcode-app-version'] == '4.0.0' &&
+      h['x-zcode-app-version'] == '4.1.2' &&
       h['x-platform'] == 'android' &&
       (h['user-agent'] ?? '').startsWith('ZCodePocket/') &&
       (h['x-title'] ?? '').startsWith('ZCodePocket@') &&
@@ -149,7 +149,7 @@ const _proof = MarketingCaptchaProof(verifyParam: 'proof-test', region: 'cn');
 
 void main() {
   test('版本串常量=真机实证可过的官方桌面版本（改值须经官方版本复核）', () {
-    expect(MarketingApiClient.touchAppVersion, '4.0.0');
+    expect(MarketingApiClient.touchAppVersion, '4.1.2');
   });
 
   test('带版本门槛的投放：拉得到卡；点领取→验证→领取成功收卡', () async {
@@ -161,7 +161,7 @@ void main() {
       'cmp-weekend',
       reason: '服务端只对官方桌面版本串投放——手机端须上报它才看得到卡',
     );
-    expect(server.touchVersions, ['4.0.0']);
+    expect(server.touchVersions, ['4.1.2']);
 
     await c.claim(captchaLauncher: (config) async {
       expect(config.sceneId, '11xygtvd');
@@ -174,7 +174,7 @@ void main() {
     expect(h['x-title'], 'ZCodePocket@android');
     expect(h['x-os-version'], 'android Linux 6.1.75-android14-11');
     expect(h['x-client-timezone'], 'Asia/Shanghai');
-    expect(h['x-zcode-app-version'], '4.0.0');
+    expect(h['x-zcode-app-version'], '4.1.2');
     expect(c.card, isNull, reason: '领取成功后收卡');
     expect(c.lastClaimedNames, ['GLM-5.3-Flash']);
     expect(c.claiming, isFalse);
