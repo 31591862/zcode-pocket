@@ -729,7 +729,7 @@ List<ChatItem> buildChatItems(List<Map<String, dynamic>> rows) {
         // 全部回合拿空 header（真机实锤"已处理"+运行中被判完成默认
         // 收起，2026-10-22 验收③）；上一轮在下一个 turnHeader 到达时关。
         if (row['guided'] == true && open != null) {
-          // guided 切段（对抗审查 /）：前段不是轮尾段；前段正文
+          // guided 切段（对抗审查）：前段不是轮尾段；前段正文
           // 计入轮级累积，新段继承（轮尾复制=整轮合并口径）。
           open!.isLastSegment = false;
           // 前段进入多段口径（工时按段）；结束边界=本触发行

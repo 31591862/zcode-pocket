@@ -31,6 +31,7 @@ import 'package:zcode_pocket/state/app_state.dart';
 import 'package:zcode_pocket/state/app_state_scope.dart';
 import 'package:zcode_pocket/state/marketing_controller.dart';
 import 'package:zcode_pocket/ui/marketing_claim_card.dart';
+import 'package:zcode_pocket/state/ui_prefs.dart';
 import 'package:zcode_pocket/state/welfare_center_controller.dart';
 import 'package:zcode_pocket/transport/conversation.dart';
 import 'package:zcode_pocket/transport/marketing_client.dart';
@@ -128,6 +129,14 @@ void main() {
     );
   });
 
+  testWidgets('守卫·设置-福利中心（默认关闭态）', (tester) async {
+    await _guard(
+      tester,
+      'SettingsWelfarePageDisabled',
+      const SettingsWelfarePage(),
+    );
+  });
+
   testWidgets('守卫·用量页', (tester) async {
     await _guard(tester, 'UsagePage', const UsagePage());
   });
@@ -150,6 +159,18 @@ void main() {
 
   testWidgets('守卫·子代理页', (tester) async {
     await _guard(tester, 'SubagentsPage', const SubagentsPage());
+  });
+
+  // 早前批次：首页领取卡（文字兜底形态——图片态属数据内容，
+  // 触控/溢出守卫只看结构）。假控制器在 _GuardMarketingApp。
+  testWidgets('守卫·领取卡', (tester) async {
+    await _guardSheetLike(
+      tester,
+      'MarketingClaimCard',
+      null,
+      page: const Scaffold(body: Column(children: [MarketingClaimCard()])),
+      app: _GuardMarketingApp(),
+    );
   });
 
   testWidgets('守卫·MarkdownView（含宽表格/代码块/长段落）', (tester) async {
@@ -365,13 +386,43 @@ void main() {
     _expectNoMissing('TaskCenterUnclassified');
   });
 
-  // review-1（审查④中10）：英文枚举扩面——兜底文案（无 title/desc/
+  // 英文枚举扩面——兜底文案（无 title/desc/
   // buttonText 的投放）+错误三档也须零未命中。
 
-  // collapse-1：收起条（整条可点展开+X dismiss）触控/溢出守卫——存在性
-  // 断言防空转假绿（审查③）+夹具走真实 collapse 路径。
+  // 早前批次：收起条（整条可点展开+X dismiss）触控/溢出守卫——存在性
+  // 断言防空转假绿（审查发现）+夹具走真实 collapse 路径。
+  testWidgets('守卫·领取卡收起条', (tester) async {
+    // 存在性预检（审查发现：_guardSheetLike 尾部卸载树，断言须在其前
+    // 自行泵一次——防「量了个空树」的空转假绿）。
+    final preApp = _GuardMarketingApp(collapsed: true);
+    addTearDown(preApp.dispose);
+    await tester.pumpWidget(
+      AppStateScope(
+        app: preApp,
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: const Scaffold(body: Column(children: [MarketingClaimCard()])),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('marketing-claim-collapsed')),
+      findsOneWidget,
+      reason: '守卫必须量到真实渲染的收起条，而非空转通过',
+    );
+    // 夹具带服务端 title——薄栏按 规则优先展示 title（非窄档）。
+    expect(find.text('限时福利'), findsOneWidget);
+    await _guardSheetLike(
+      tester,
+      'MarketingClaimCardCollapsed',
+      null,
+      page: const Scaffold(body: Column(children: [MarketingClaimCard()])),
+      app: _GuardMarketingApp(collapsed: true),
+    );
+  });
 
-  // collapse-1（审查③）：收起条英文枚举（collectMissing 走薄栏文案）。
+  // 早前批次（审查发现）：收起条英文枚举（collectMissing 走薄栏文案）。
   testWidgets('英文·MarketingClaimCardCollapsed 无未翻译项', (tester) async {
     L10n.resetForTest();
     L10n.setTestLocale('en-US');
@@ -411,6 +462,18 @@ void main() {
       appState: _buildGuardWelfareApp,
     );
     _expectNoMissing('SettingsWelfarePage');
+  });
+
+  testWidgets('英文·SettingsWelfarePage（关闭态）无未翻译项', (tester) async {
+    L10n.resetForTest();
+    L10n.setTestLocale('en-US');
+    L10n.collectMissing = true;
+    await _guard(
+      tester,
+      'SettingsWelfarePageDisabled',
+      const SettingsWelfarePage(),
+    );
+    _expectNoMissing('SettingsWelfarePageDisabled');
   });
 }
 
@@ -725,10 +788,11 @@ final answer = 42; // 代码块守卫样本
 > 引用块样本文字。
 ''';
 
-/// 福利提醒卡守卫夹具（marketing-claim-1）：假控制器播种在展卡——拉取/
+/// 福利提醒卡守卫夹具（早前批次）：假控制器播种在展卡——拉取/
 /// 关闭全 no-op（守卫只看渲染结构），真状态机见 marketing_controller_test。
 class _GuardMarketingApp extends AppState {
   _GuardMarketingApp({bool bare = false, bool collapsed = false}) {
+    uiPrefs.setWelfareEnabled(true);
     marketing = _GuardMarketingController(bare: bare, collapsed: collapsed);
   }
 
@@ -768,7 +832,7 @@ class _GuardMarketingController extends MarketingController {
               claimPlanId: 'plan-guard',
             ),
     );
-    // 真实路径（审查③）：播种卡后走 collapse（claiming=false 可收）。
+    // 真实路径（审查发现）：播种卡后走 collapse（claiming=false 可收）。
     if (collapsed) collapse(card!);
   }
 
@@ -881,7 +945,9 @@ Future<AppState> _buildGuardWelfareApp() async {
     identity: 'guard-2',
     setActive: false,
   );
-  final app = AppState(accountStore: accounts)..loaded = true;
+  final prefs = UiPrefs(storage: _GuardWelfareStorage());
+  await prefs.setWelfareEnabled(true);
+  final app = AppState(accountStore: accounts, uiPrefs: prefs)..loaded = true;
   app.welfareCenter = WelfareCenterController(
     accountStore: accounts,
     startPlanClient: OfficialStartPlanDirectClient(

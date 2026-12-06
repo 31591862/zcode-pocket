@@ -27,19 +27,57 @@ class _DrawerClaimCardState extends State<DrawerClaimCard> {
   bool _started = false;
   bool _loading = true;
   bool _claiming = false;
+  AppState? _app;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final app = AppStateScope.of(context);
+    if (!identical(app, _app)) {
+      _app?.uiPrefs.removeListener(_onWelfareToggle);
+      _app = app;
+      app.uiPrefs.addListener(_onWelfareToggle);
+    }
     if (_started) return;
     _started = true;
+    // 官方福利功能总开关（上游 1.1.0，默认关闭）：关闭态零官方福利
+    // 查询/领取请求——fork 自研领取卡与上游福利中心同门同判；顺手作废
+    // 开启期留下的投放缓存。
+    if (!app.uiPrefs.welfareEnabled) {
+      MarketingCatalog.instance.clear();
+      return;
+    }
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _app?.uiPrefs.removeListener(_onWelfareToggle);
+    super.dispose();
+  }
+
+  /// 总开关切换：关闭即清卡；开启才补做首次查询。
+  void _onWelfareToggle() {
+    final app = _app;
+    if (!mounted || app == null) return;
+    if (!app.uiPrefs.welfareEnabled) {
+      MarketingCatalog.instance.clear();
+      if (_plan != null || !_loading) {
+        setState(() {
+          _plan = null;
+          _loading = true;
+        });
+      }
+      return;
+    }
+    if (!_loading || _claiming) return;
     unawaited(_load());
   }
 
   Future<void> _load() async {
     final app = AppStateScope.of(context);
     final plan = await MarketingCatalog.instance.ensureFresh(app);
-    if (!mounted) return;
+    if (!mounted || !app.uiPrefs.welfareEnabled) return;
     setState(() {
       _plan = plan;
       _loading = false;
@@ -66,8 +104,9 @@ class _DrawerClaimCardState extends State<DrawerClaimCard> {
   Future<void> _claim() async {
     final plan = _plan;
     if (plan == null || _claiming) return;
-    setState(() => _claiming = true);
     final app = AppStateScope.of(context);
+    if (!app.uiPrefs.welfareEnabled) return;
+    setState(() => _claiming = true);
 
     Map<String, dynamic>? config;
     try {
@@ -113,6 +152,11 @@ class _DrawerClaimCardState extends State<DrawerClaimCard> {
 
     dynamic result;
     String? error;
+    // 验证码流程期间总开关可能被关闭：关闭后不再提交领取。
+    if (!app.uiPrefs.welfareEnabled) {
+      if (mounted) setState(() => _claiming = false);
+      return;
+    }
     try {
       result = await app.claimManualPlan(
         plan.planId,
@@ -124,7 +168,8 @@ class _DrawerClaimCardState extends State<DrawerClaimCard> {
     }
     // 配置判断失准时按服务端错误兜底：再走一次可见验证码。
     if (captchaParam == null &&
-        error?.toLowerCase().contains('captcha') == true) {
+        error?.toLowerCase().contains('captcha') == true &&
+        app.uiPrefs.welfareEnabled) {
       final solved = await _solveCaptcha(
         app,
         config: config,
@@ -244,6 +289,10 @@ class _DrawerClaimCardState extends State<DrawerClaimCard> {
   @override
   Widget build(BuildContext context) {
     final plan = _plan;
+    // 总开关关闭：整卡不渲染（与未加载/无投放同款零占位）。
+    if (_app?.uiPrefs.welfareEnabled != true) {
+      return const SizedBox.shrink();
+    }
     if (_loading || plan == null) return const SizedBox.shrink();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors = context.colors;

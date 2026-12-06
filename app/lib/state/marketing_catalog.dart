@@ -93,6 +93,12 @@ class MarketingCatalog {
 
   /// 10 分钟缓存；force=true 立即重查。
   Future<MarketingPlan?> ensureFresh(AppState app, {bool force = false}) {
+    // 官方福利功能总开关（上游 1.1.0，默认关闭）：关闭态零官方福利
+    // 查询，并顺手作废缓存。
+    if (!app.uiPrefs.welfareEnabled) {
+      clear();
+      return Future.value(null);
+    }
     final fetched = fetchedAt;
     if (!force &&
         fetched != null &&
@@ -142,6 +148,8 @@ class MarketingCatalog {
           );
         }
       }
+      // 查询期间总开关被关闭：结果作废，不落到缓存。
+      if (!app.uiPrefs.welfareEnabled) return null;
       plan = found;
       fetchedAt = DateTime.now();
       return found;

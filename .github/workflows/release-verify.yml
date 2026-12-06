@@ -3,7 +3,10 @@
 # release published 事件独立复验（验签用公钥指纹，无任何私钥）。
 # 断言：①签名证书 SHA-256 == 官方指纹 ②SHA256SUMS 与资产逐一匹配
 # ③版本形态（zcode-pocket-<版本>-<abi>.apk + versionName 为纯 SemVer）
-# ④HMS 零携带（agconnect/huawei 类扫描）。
+# ④HMS 零携带（agconnect/huawei 类扫描）
+# iOS 未签名 IPA：命名/版本=tag/真机 arm64/无描述文件/零 HMS——
+# check_public_ipa.py，纯 Python，ubuntu runner 直接跑；没有 IPA 资产的旧
+# 版本 Release 此步自然跳过。
 # workflow_dispatch=对已发布版本手动补跑（overlay 迁移后首例）。
 name: Release verify
 
@@ -33,6 +36,25 @@ jobs:
           # 报 not a git repository，首跑实证）。
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets --clobber
           ls -la assets/
+
+      - name: Check out IPA verifier
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+          path: repo
+
+      - name: Verify IPA (unsigned, version = tag, device arm64, no HMS)
+        run: |
+          set -euo pipefail
+          VER="${TAG#v}"
+          found=0
+          for ipa in assets/*.ipa; do
+            [ -e "$ipa" ] || continue
+            found=1
+            python3 repo/.github/scripts/check_public_ipa.py "$ipa" --expect-version "$VER"
+          done
+          echo "ipa assets checked: $found"
 
       - name: Set up Android build-tools (apksigner)
         run: |

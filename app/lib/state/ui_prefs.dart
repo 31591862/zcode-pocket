@@ -87,7 +87,7 @@ class UiPrefs extends ChangeNotifier {
   /// 不再打扰）。
   static const _keyFabMenuHintShown = 'ui.fabMenuHintShown';
 
-  /// dual-pane-collapse-1：宽屏双栏左栏收起态（vivo X Fold 6 真机
+  /// 早前批次：宽屏双栏左栏收起态（vivo X Fold 6 真机
   /// 反馈「左栏没有展开收起选项」）——收起后右栏全宽，顶栏同位钮切换。
   static const _keyDualPaneCollapsed = 'ui.dualPaneCollapsed';
 
@@ -111,7 +111,8 @@ class UiPrefs extends ChangeNotifier {
   static const _keyUpdateInAppEnabled = 'ui.updateInAppEnabled';
   static const _keyUpdateLastCheckAt = 'ui.updateLastCheckAt';
 
-  /// 本安装设备标识（官方营销/福利请求 X-Device-Mid，UUID）。
+  /// 早前批次：本安装的设备标识（官方营销/福利请求 X-Device-Mid，
+  /// UUID）——懒生成懒读（营销/福利拉取时才用），不进启动并行读清单。
   static const _keyDeviceMid = 'ui.deviceMid';
   static const _keyUsageQuickLayout = 'ui.usageQuickLayout';
   static const _keyOfficialQuotaCache = 'ui.officialQuotaCache';
@@ -119,6 +120,10 @@ class UiPrefs extends ChangeNotifier {
 
   /// 官方福利未领提醒通知开关（默认开；）。
   static const _keyNotifyWelfare = 'ui.notifyWelfare';
+
+  /// 官方福利功能总开关（默认关）：控制首页福利卡、福利活动拉取/领取、
+  /// 福利中心与福利提醒通知，不波及基础订阅用量与已生效福利包余额查询。
+  static const _keyWelfareEnabled = 'ui.welfareEnabled';
 
   final FlutterSecureStorage _storage;
   bool _showToolCalls = true;
@@ -152,6 +157,7 @@ class UiPrefs extends ChangeNotifier {
   bool _muteTasks = false;
   bool _muteGoals = false;
   bool _notifyWelfare = true;
+  bool _welfareEnabled = false;
 
   /// 任务完成横幅（默认关——「完成不打断」原语义不变）。
   bool _taskHeadsUp = false;
@@ -194,6 +200,7 @@ class UiPrefs extends ChangeNotifier {
   bool get muteTasks => _muteTasks;
   bool get muteGoals => _muteGoals;
   bool get notifyWelfare => _notifyWelfare;
+  bool get welfareEnabled => _welfareEnabled;
   bool get taskHeadsUp => _taskHeadsUp;
   String get qrPreviewMode => _qrPreviewMode;
   String get followupMode => _followupMode;
@@ -201,9 +208,11 @@ class UiPrefs extends ChangeNotifier {
   String? get voiceApiKey => _voiceApiKey;
   String get voiceApiProvider => _voiceApiProvider;
 
-  /// 本安装设备标识（marketing-claim-1）：首次读取时生成 UUID 并落盘，
-  /// 之后恒返回同值；Future 记忆化 + 失败态会话内稳定值（存储故障时
-  /// 不逐请求漂移，并发首读也只生成一个）。
+  /// 本安装设备标识（早前批次）：首次读取时生成 UUID 并落盘，
+  /// 之后恒返回同值；Future 记忆化+失败态会话内稳定值
+  /// （早前批次：此前存储故障时每次调用新 UUID——
+  /// X-Device-Mid 属服务端稳定风控维度，逐请求漂移失真；且并發首读
+  /// 会生成两个 UUID）。
   Future<String>? _deviceMidFuture;
   Future<String> ensureDeviceMid() =>
       _deviceMidFuture ??= _ensureDeviceMidRaw();
@@ -269,7 +278,7 @@ class UiPrefs extends ChangeNotifier {
       // （历史注释：曾为 16 键串行 await；现 28 键并行读）（每键一次平台
       // 通道+Keystore 解密往返）阻塞启动链——Future.wait 并行读（键间
       // 无顺序依赖），解码与默认值语义不变。
-      // 对抗审查 ①M2：任一键读取异常不得让全部偏好回默认（应用锁静默
+      // 对抗审查发现：任一键读取异常不得让全部偏好回默认（应用锁静默
       // 关闭的 fail-open 面）——逐键捕获为 null（null=默认值语义不变）。
       final readFutures = <Future<String?>>[
         _storage.read(key: _keyShowToolCalls), // 0
@@ -310,6 +319,7 @@ class UiPrefs extends ChangeNotifier {
         _storage.read(key: _keyOfficialQuotaCache), // 33
         _storage.read(key: _keyLastSeenWhatsNewVersion), // 34
         _storage.read(key: _keyNotifyWelfare), // 35
+        _storage.read(key: _keyWelfareEnabled), // 36
       ];
       final reads = await Future.wait(
         readFutures.map(
@@ -515,6 +525,7 @@ class UiPrefs extends ChangeNotifier {
         _lastSeenWhatsNewVersion = seenVer;
       }
       _notifyWelfare = reads[35] != 'false';
+      _welfareEnabled = reads[36] == 'true';
     } catch (e) {
       // 读取失败按默认值走，不阻塞启动（留痕不再静默）。
       debugPrint('[prefs] load-fail: $e');
@@ -606,12 +617,21 @@ class UiPrefs extends ChangeNotifier {
     await _persist(_keyTaskHeadsUp, value ? 'true' : 'false');
   }
 
-  /// 官方福利提醒通知开关（默认值 true，关闭即时停止并清除待领通知）。
+  /// 官方福利提醒通知开关（默认值 true，关闭即时停止并清除待领通知；
+  /// 受 [welfareEnabled] 总开关约束，不可反向启用福利功能）。
   Future<void> setNotifyWelfare(bool value) async {
     if (_notifyWelfare == value) return;
     _notifyWelfare = value;
     notifyListeners();
     await _persist(_keyNotifyWelfare, value ? 'true' : 'false');
+  }
+
+  /// 官方福利功能总开关（默认值 false）：由用户主动开启。
+  Future<void> setWelfareEnabled(bool value) async {
+    if (_welfareEnabled == value) return;
+    _welfareEnabled = value;
+    notifyListeners();
+    await _persist(_keyWelfareEnabled, value ? 'true' : 'false');
   }
 
   /// 扫码实时预览模式偏好（qr-preview-oem-1）：auto|preview|no_preview。
@@ -649,7 +669,7 @@ class UiPrefs extends ChangeNotifier {
   Set<String> get homeCollapsedGroups =>
       Set.unmodifiable(_homeCollapsedGroups);
 
-  /// dual-pane-collapse-1：双栏左栏收起态（本机界面偏好，跨会话记忆）。
+  /// 早前批次：双栏左栏收起态（本机界面偏好，跨会话记忆）。
   bool get dualPaneCollapsed => _dualPaneCollapsed;
 
   Future<void> setDualPaneCollapsed(bool value) async {
@@ -720,7 +740,7 @@ class UiPrefs extends ChangeNotifier {
   // ---- 应用内更新（in-app-update-1）----
   bool get updateInAppEnabled => _updateInAppEnabled;
 
-  /// 对抗审查 ①：load 是否已完成（AppLockGate 装载门闩——未完成时
+  /// 对抗审查发现：load 是否已完成（AppLockGate 装载门闩——未完成时
   /// 不得把内存默认值当配置消费）。
   bool get isLoaded => _loadedFlag;
 

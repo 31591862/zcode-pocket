@@ -4,6 +4,7 @@ import 'dart:convert' show utf8;
 import 'package:flutter/material.dart' hide Text;
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../core/l10n.dart' show l10nParens;
 import '../core/localized_text.dart';
 import '../core/theme.dart';
 import '../state/app_state_scope.dart';
@@ -563,7 +564,9 @@ class TextFilePreviewPage extends StatelessWidget {
         backgroundColor: context.colors.background,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          clamped.truncated ? '$title（${tr('内容过长已截断')}）' : title,
+          clamped.truncated
+              ? '$title${l10nParens(tr('内容过长已截断'))}'
+              : title,
           translate: false,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

@@ -38,7 +38,7 @@ class _AppLockGateState extends State<AppLockGate> {
     if (_armed) return;
     final app = AppStateScope.of(context);
     _controller = app.appLock;
-    // 对抗审查 ① 冷启动 fail-open：gate 首帧早于 uiPrefs.load 完成
+    // 对抗审查发现 冷启动 fail-open：gate 首帧早于 uiPrefs.load 完成
     // （29 个异步安全存储读）——此前一次性闩锁把内存默认值 none 当配置
     // 消费，配了锁的用户杀进程重开=完全没锁。现在：未 loaded 前不闩锁
     // 不装载不渲染 child（只见加载占位），loaded 变真后才一次性装载。
@@ -75,7 +75,7 @@ class _AppLockGateState extends State<AppLockGate> {
       pinSalt: ui.appLockPinSalt,
       pinHash: ui.appLockPinHash,
     );
-    // 对抗审查 ①：软锁死降级提示（一次性）。
+    // 对抗审查发现：软锁死降级提示（一次性）。
     if (app.appLock.pinMaterialMissing.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         TopNotice.show(message: tr('应用锁数据缺失，已停用；请到设置中重新开启'));
@@ -103,7 +103,7 @@ class _AppLockGateState extends State<AppLockGate> {
       builder: (context, _) {
         final locked = controller.locked && controller.mode != AppLockMode.none;
         if (locked) {
-          // 对抗审查 ①：只挡指针不够——TalkBack 可朗读遮罩下的语义树、
+          // 对抗审查发现：只挡指针不够——TalkBack 可朗读遮罩下的语义树、
           // 硬件键盘焦点可移入并回车触发（IME 连接残留还能往被锁的会话
           // 输入）。锁定瞬间抢焦点断输入连接，并用语义/焦点双向排除。
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -176,7 +176,7 @@ class _LockScreenState extends State<_LockScreen> {
         hashHex: app.uiPrefs.appLockPinHash,
       );
     } on Object {
-      // 对抗审查 ① 变体：salt 非法等异常不得让按钮永久"验证中"。
+      // 对抗审查发现 变体：salt 非法等异常不得让按钮永久"验证中"。
       r = false;
     } finally {
       if (!mounted) return;
@@ -266,7 +266,7 @@ class _LockScreenState extends State<_LockScreen> {
                       autofocus: true,
                       obscureText: true,
                       keyboardType: TextInputType.number,
-                      // 对抗审查 ①低2：防输入法侧信道（预测/自动填充/
+                      // 对抗审查发现：防输入法侧信道（预测/自动填充/
                       // 个性化学习不得记忆 PIN）。
                       enableSuggestions: false,
                       autocorrect: false,
@@ -304,7 +304,7 @@ class _LockScreenState extends State<_LockScreen> {
                       icon: const Icon(Icons.lock_open),
                       label: Text(_verifying ? tr('验证中…') : tr('解锁')),
                     ),
-                  // ①：设备锁被移除——人话+跳系统安全设置出口（防
+                  // 设备锁被移除——人话+跳系统安全设置出口（防
                   // 无提示死锁；设置页在遮罩后不可达）。
                   ValueListenableBuilder<bool>(
                     valueListenable: widget.controller.systemUnlockUnavailable,

@@ -1,4 +1,4 @@
-// v1.0.11 更新说明（连线图/福利中心/多电脑首页）+ v1.0.10 设置页瘦身（四组具象结构）+ 版本更新后首页「更新说明（精选截图）」弹层测试：
+// v1.1.0 更新说明（iOS 版/文件改动审查入口/子智能体模型三态/工作流阶段）+ v1.0.10 设置页瘦身（四组具象结构）+ 版本更新后首页「更新说明（精选截图）」弹层测试：
 // - normalizeReleaseSemver / decideWhatsNewAction 全边界（新装静默、升级首弹、已读不弹、开发版不弹）
 // - UiPrefs.lastSeenWhatsNewVersion 持久化往返
 // - fork SettingsPage 分组结构（外观行锚定下拉）+ SettingsConversationPage + AboutZcodePocketPage
@@ -102,7 +102,7 @@ void main() {
       // 全新安装（无电脑无账号无历史记录）→ 静默记录，不打断配对
       expect(
         decideWhatsNewAction(
-          appVersion: '1.0.11-abcdef',
+          appVersion: '1.1.0-abcdef',
           lastSeenVersion: null,
           hasExistingSetup: false,
         ),
@@ -111,7 +111,7 @@ void main() {
       // 从旧版（无字段但已有配对电脑/账号）升级 → 弹一次
       expect(
         decideWhatsNewAction(
-          appVersion: '1.0.11-abcdef',
+          appVersion: '1.1.0-abcdef',
           lastSeenVersion: null,
           hasExistingSetup: true,
         ),
@@ -120,7 +120,7 @@ void main() {
       // 从旧版本记录升级 → 弹一次
       expect(
         decideWhatsNewAction(
-          appVersion: '1.0.11',
+          appVersion: '1.1.0',
           lastSeenVersion: '1.0.9',
           hasExistingSetup: false,
         ),
@@ -129,8 +129,8 @@ void main() {
       // 已看过本版 → 不再弹
       expect(
         decideWhatsNewAction(
-          appVersion: '1.0.11-abcdef',
-          lastSeenVersion: '1.0.11',
+          appVersion: '1.1.0-abcdef',
+          lastSeenVersion: '1.1.0',
           hasExistingSetup: true,
         ),
         WhatsNewAction.none,
@@ -159,16 +159,16 @@ void main() {
       final prefs = UiPrefs(storage: storage);
       await prefs.load();
       expect(prefs.lastSeenWhatsNewVersion, isNull);
-      await prefs.setLastSeenWhatsNewVersion('1.0.11');
-      expect(prefs.lastSeenWhatsNewVersion, '1.0.11');
+      await prefs.setLastSeenWhatsNewVersion('1.1.0');
+      expect(prefs.lastSeenWhatsNewVersion, '1.1.0');
 
       final reloaded = UiPrefs(storage: storage);
       await reloaded.load();
-      expect(reloaded.lastSeenWhatsNewVersion, '1.0.11');
+      expect(reloaded.lastSeenWhatsNewVersion, '1.1.0');
     });
 
-    test('kCurrentWhatsNew 仅重点项配图（3 项带浅深图，1 项纯文字：换账号接续）', () {
-      expect(kCurrentWhatsNew.version, '1.0.11');
+    test('kCurrentWhatsNew 仅重点项配图（3 项带浅深图，4 项纯文字，含修复条目）', () {
+      expect(kCurrentWhatsNew.version, '1.1.0');
       final withShots = kCurrentWhatsNew.highlights
           .where((h) => h.hasScreenshot)
           .toList();
@@ -176,11 +176,11 @@ void main() {
           .where((h) => !h.hasScreenshot)
           .toList();
       expect(withShots, hasLength(3));
-      expect(textOnly, hasLength(1));
+      expect(textOnly, hasLength(4));
       // 用户可见的缺陷修复也要进更新说明，不能只有新功能。
       expect(
         textOnly.map((h) => h.title),
-        contains('电脑端换账号后手机自动接续'),
+        contains('修复与细节'),
       );
       for (final item in withShots) {
         expect(item.lightImageAsset, endsWith('.webp'));
@@ -253,11 +253,22 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('about-whats-new')));
       await tester.pumpAndSettle();
       expect(find.byType(WhatsNewSheet), findsOneWidget);
-      expect(find.text('已更新到 v1.0.11'), findsOneWidget);
-      expect(find.byKey(const ValueKey('whats-new-shot-0')), findsOneWidget);
+      expect(find.text('已更新到 v1.1.0'), findsOneWidget);
+      // 首条（iOS 版）为纯文字，第一张配图在第二项
+      final firstShot = find.byKey(const ValueKey('whats-new-shot-1'));
+      expect(firstShot, findsOneWidget);
 
-      // 点击截图卡片打开大图预览并关闭
-      await tester.tap(find.byKey(const ValueKey('whats-new-shot-0')));
+      // 点击截图卡片打开大图预览并关闭（配图在弹层首屏之外，先滚到可见）
+      await tester.scrollUntilVisible(
+        firstShot,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(WhatsNewSheet),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(firstShot);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('whats-new-preview-close')),
@@ -277,7 +288,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       await tester.pumpAndSettle();
-      expect(find.text('Updated to v1.0.11'), findsOneWidget);
+      expect(find.text('Updated to v1.1.0'), findsOneWidget);
       expect(tester.takeException(), isNull);
       expect(L10n.missingTranslations, isEmpty);
 
@@ -307,7 +318,7 @@ void main() {
     ) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('companion/appinfo'),
-        (_) async => {'versionName': '1.0.11-abcdef12'},
+        (_) async => {'versionName': '1.1.0-abcdef12'},
       );
       addTearDown(() {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -352,7 +363,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 80));
       }
       expect(find.byType(WhatsNewSheet), findsNothing);
-      expect(prefs1.lastSeenWhatsNewVersion, '1.0.11');
+      expect(prefs1.lastSeenWhatsNewVersion, '1.1.0');
 
       // 2) 重建首页：已读同版本绝不再弹
       await tester.pumpWidget(const SizedBox.shrink());
@@ -394,7 +405,7 @@ void main() {
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 80));
       }
-      expect(prefs2.lastSeenWhatsNewVersion, '1.0.11');
+      expect(prefs2.lastSeenWhatsNewVersion, '1.1.0');
       expect(find.byType(WhatsNewSheet), findsNothing);
 
       // 模拟首次配对完成切入 TaskCenterPage：不得弹出更新说明
@@ -499,7 +510,7 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({'real_secret_sentinel': 'keep'});
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('companion/appinfo'),
-        (_) async => {'versionName': '1.0.11-abcdef12'},
+        (_) async => {'versionName': '1.1.0-abcdef12'},
       );
       addTearDown(() {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -536,7 +547,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(Brightness.light),
-          home: const AboutZcodePocketPage(versionOverride: '1.0.11'),
+          home: const AboutZcodePocketPage(versionOverride: '1.1.0'),
         ),
       );
       await tester.pumpAndSettle();

@@ -399,9 +399,10 @@ class AccountStore {
       _serialized(() => _setLastUsedRaw(accountId))
           .then((_) => _notifyChanged());
 
-  /// 账号集合/当前账号变更回调（上游 1.0.10：AppState 接线递增变更纪元，
-  /// 供用量速览/多账号视图失效缓存；设为 null 移除）。save/removeAccount/
-  /// setLastUsed 触发。调用方不得在回调里同步做重活。
+  /// 账号集合/当前账号变更回调（早前批次：AppState 接线
+  /// →递增变更纪元供用量速览/多账号视图失效缓存，营销控制器失效
+  /// 缓存立即重拉；设为 null 移除）。save/removeAccount/setLastUsed
+  /// 同样触发。调用方不得在回调里同步做重活。
   void Function(String? currentAccountId)? onChanged;
 
   void _notifyChanged() {

@@ -45,6 +45,16 @@ void main() {
     expect(find.textContaining('官方服务条款'), findsOneWidget);
     await reveal(find.textContaining('无遥测'));
     expect(find.textContaining('无遥测'), findsOneWidget);
+    // 副标题平台中性：iOS 版随 1.1.0 公开后，关于页不能自称"安卓客户端"。
+    // 上一步已下滚，页首副标题可能被移出视口（ListView 懒构建）——先滚回。
+    await tester.scrollUntilVisible(
+      find.text('ZCode 桌面端的非官方手机客户端'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
+    expect(find.text('ZCode 桌面端的非官方手机客户端'), findsOneWidget);
+    expect(find.textContaining('安卓客户端'), findsNothing);
     // 明文缓存披露 + 清除入口与许可行同屏区——
     // 新增内容把许可行挤出首屏（懒构建），断言前先滚到可见。
     await reveal(find.textContaining('明文 JSON'));
@@ -95,6 +105,11 @@ void main() {
     addTearDown(() => L10n.setTestLocale('zh-CN'));
     await _pumpAbout(tester);
     expect(find.text('About ZCode Pocket'), findsOneWidget);
+    // 副标题平台中性（iOS 版随 1.1.0 公开）——在页首仍可见时断言。
+    expect(
+      find.text('Unofficial mobile client for ZCode desktop'),
+      findsOneWidget,
+    );
     // 更新与说明组置顶后，声明/隐私分组落到首屏之外——先滚到可见。
     await tester.scrollUntilVisible(
       find.text('Notices'),

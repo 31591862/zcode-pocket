@@ -137,8 +137,10 @@ class InputBar extends StatelessWidget {
   /// 待发送附件 chips 行（阶段 3 第三段；空附件传 null 不占位）。
   final Widget? attachmentsBar;
 
-  /// 托盘有待发附件（2026-11-16 纯附件发送）：空文本时发送键保持
-  /// 发送态（不退麦克风键），运行中保持"发送即排队"而非停止键。
+  /// 托盘有待发附件（fork 2026-11-16 纯附件发送；上游 1.1.0 同名同义）：
+  /// 与正文非空同为主按钮「有可发送内容」判据——空文本时发送键保持
+  /// 发送态（不退麦克风键），驱动运行中发送/排队分支、发送箭头图标与
+  /// 点按行为（有附件不得再落入语音）。
   final bool hasAttachments;
 
   /// 语音输入入口（null=不可用）：发送键**长按**触发（2026-10-22 用户
@@ -410,12 +412,11 @@ class InputBar extends StatelessWidget {
                       // 停止键。视觉轮：黑色圆锚点（官方 bg-brand），42px 触达。
                       ListenableBuilder(
                         listenable: controller,
-                        // 纯附件发送（2026-11-16）：托盘有附件=有草稿意图，
-                        // 运行中保持发送键（发送即排队），不切停止键。
-                        builder: (context, _) =>
-                            running &&
-                                controller.text.trim().isEmpty &&
-                                !hasAttachments
+                        builder: (context, _) {
+                          final hasContent =
+                              controller.text.trim().isNotEmpty ||
+                              hasAttachments;
+                          return running && !hasContent
                             ? SizedBox(
                                 // Paseo 观感二轮：发送/停止 42→36、
                                 // 图标 22→18（控件小一圈=精致感主来源）。
@@ -512,15 +513,10 @@ class InputBar extends StatelessWidget {
                                           onPressed:
                                               (sending ||
                                                   runtimeBlocked ||
-                                                  (controller.text
-                                                          .trim()
-                                                          .isEmpty &&
-                                                      !hasAttachments))
+                                                  !hasContent)
                                               ? ((onVoice != null &&
                                                         !sending &&
-                                                        controller.text
-                                                            .trim()
-                                                            .isEmpty)
+                                                        !hasContent)
                                                     ? onVoice
                                                     : null)
                                               // 优化批 #1：发送键触觉反馈
@@ -540,10 +536,7 @@ class InputBar extends StatelessWidget {
                                                         strokeWidth: 2,
                                                       ),
                                                 )
-                                              : (controller.text
-                                                        .trim()
-                                                        .isEmpty &&
-                                                    !hasAttachments &&
+                                              : (!hasContent &&
                                                     onVoice != null)
                                               ? const Icon(
                                                   Icons.mic_rounded,
@@ -558,7 +551,8 @@ class InputBar extends StatelessWidget {
                                     ),
                                   ),
                                 ],
-                              ),
+                              );
+                        },
                       ),
                     ],
                   ),

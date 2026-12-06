@@ -102,7 +102,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
   _paneSelection;
   bool _wideLayout = false;
 
-  /// dual-pane-collapse-1：宽屏双栏左栏收起态（vivo X Fold 6 真机反馈
+  /// 早前批次：宽屏双栏左栏收起态（vivo X Fold 6 真机反馈
   /// 「左栏没有展开收起选项」）。UiPrefs 持久化跨会话记忆；右栏无选中
   /// （空态）时自动展开——收起只为专注看会话，无会话可看时收起无意义。
   bool _paneCollapsed = false;
@@ -512,7 +512,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // dual-pane-collapse-1：收起态从 UiPrefs 预填（首帧同步 seed，
+    // 早前批次：收起态从 UiPrefs 预填（首帧同步 seed，
     // 避免展开→收起闪烁）。
     if (!_paneCollapsedSeeded) {
       _paneCollapsedSeeded = true;
@@ -520,9 +520,9 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     }
   }
 
-  /// dual-pane-collapse-1：切换左栏收起/展开（持久化）。
+  /// 早前批次：切换左栏收起/展开（持久化）。
   void _togglePaneCollapsed() {
-    // ③：收起时顺手收搜索/多选——否则状态被藏进收起的左栏，返回键
+    // 收起时顺手收搜索/多选——否则状态被藏进收起的左栏，返回键
     // 连按无可见反馈（第一次按在清不可见的搜索态）。
     if (!_paneCollapsed) {
       if (_searchOpen) _closeSearch();
@@ -1331,7 +1331,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
       // r4：撤空态自动展开——收起后清空选中（返回键/失效）保持收起
       // （全宽空态引导+左缘把手展开）。原自动展开与"空态禁用收起钮"
       // 互为打架源（真机闪变实证），简化为恒可用恒稳定。
-      // 对抗审查 ③：收起态空态不能是死画面——文案不得指向宽屏不存在的
+      // 对抗审查发现：收起态空态不能是死画面——文案不得指向宽屏不存在的
       // 「新建」按钮；给显式「展开任务列表」+「新建任务」双出口。
       return _DualPaneEmpty(
         collapsed: _paneCollapsed,
@@ -1357,7 +1357,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
 class _DualPaneEmpty extends StatelessWidget {
   const _DualPaneEmpty({this.collapsed = false, this.onExpand, this.onNewTask});
 
-  /// ③：宽屏左栏收起时的空态——给显式出口（展开/新建）。
+  /// 宽屏左栏收起时的空态——给显式出口（展开/新建）。
   final bool collapsed;
   final VoidCallback? onExpand;
   final VoidCallback? onNewTask;
@@ -3321,7 +3321,7 @@ class _HomeGroupHeader extends StatelessWidget {
   }
 }
 
-/// 任务列表底部让位（③ 统一）：滚动尾巴 88 + max(MediaQuery 安全区,
+/// 任务列表底部让位（统一）：滚动尾巴 88 + max(MediaQuery 安全区,
 /// 原生直推值)——主页/搜索/空列表三处共用，防只修一支。
 double taskListBottomInset(BuildContext context) {
   final mq = MediaQuery.of(context).viewPadding.bottom;
@@ -3455,7 +3455,7 @@ class _TaskList extends StatelessWidget {
     final app = AppStateScope.of(context);
     final index = app.sessionsIndex;
     if (holdForTaskNavigation && query.trim().isEmpty) {
-      // 2026-11-05 反馈②：三分支统一 Column[strip 槽, Expanded(Home)]
+      // 2026-11-05 反馈：三分支统一 Column[strip 槽, Expanded(Home)]
       // 树形——槽位恒在（在线=SizedBox.shrink），_TaskHomeViewState 在
       // hold↔在线↔恢复三分支切换间不再销毁重建（滚动位置/展开计数
       // 静默重置的「整页刷新了一下」观感根因）。

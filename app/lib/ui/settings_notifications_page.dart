@@ -176,8 +176,10 @@ class SettingsNotificationsPage extends StatelessWidget {
               // 回前台按 ≥30 分钟冷却只读检测，零常驻轮询。
               SwitchListTile(
                 key: const ValueKey('settings-notify-welfare'),
-                value: app.uiPrefs.notifyWelfare,
-                onChanged: (v) => app.setNotifyWelfare(v),
+                value: app.uiPrefs.welfareEnabled && app.uiPrefs.notifyWelfare,
+                onChanged: app.uiPrefs.welfareEnabled
+                    ? (v) => app.setNotifyWelfare(v)
+                    : null,
                 secondary: const Icon(
                   Icons.card_giftcard_outlined,
                   size: 24,
@@ -187,9 +189,11 @@ class SettingsNotificationsPage extends StatelessWidget {
                   '官方福利提醒',
                   style: TextStyle(fontSize: AppType.uiBase),
                 ),
-                subtitle: const Text(
-                  '检测到已登录账号有未领官方福利时推送提醒（冷却防打扰，最多 3 次），点按直达福利中心',
-                  style: TextStyle(fontSize: AppType.uiCaption),
+                subtitle: Text(
+                  app.uiPrefs.welfareEnabled
+                      ? '检测到已登录账号有未领官方福利时推送提醒（冷却防打扰，最多 3 次），点按直达福利中心'
+                      : '请先在「设置 → 福利中心」开启官方福利功能后生效',
+                  style: const TextStyle(fontSize: AppType.uiCaption),
                 ),
               ),
             ]),

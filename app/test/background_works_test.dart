@@ -85,17 +85,31 @@ void main() {
     expect(find.text('后台工作 · 2'), findsOneWidget, reason: '标题带计数');
     expect(find.text('跑构建脚本'), findsOneWidget);
     expect(find.text('已完成待投递'), findsOneWidget);
-    // 2026-11-22 用户反馈：终态行右侧 44 空槽退役——状态贴行右缘
-    //（375 屏宽 - 16 页边距）；running 行仍左让取消钮 44 槽。
+    // 上游 1.1.0：标题独占首行、状态置次行（左对齐标题）——终态行不再
+    // 有右侧状态位，44 空槽结构上已不存在；可取消行右侧只出取消钮。
+    final terminalTitle = tester.getRect(find.text('视觉走查'));
+    final terminalStatus = tester.getRect(find.text('已完成待投递'));
     expect(
-      tester.getTopRight(find.text('已完成待投递')).dx,
-      closeTo(375 - 16, 2),
-      reason: '终态行状态文字贴右，不留 44 空槽',
+      terminalStatus.top,
+      greaterThan(terminalTitle.bottom - 1),
+      reason: '状态在标题下方第二行',
     );
     expect(
-      tester.getTopRight(find.text('执行中')).dx,
-      closeTo(375 - 16 - 44, 2),
-      reason: 'running 行状态左让取消钮槽',
+      terminalStatus.left,
+      closeTo(terminalTitle.left, 2),
+      reason: '状态与标题左对齐（无右侧状态位）',
+    );
+    final runningTitle = tester.getRect(find.text('跑构建脚本'));
+    final runningStatus = tester.getRect(find.text('执行中'));
+    expect(
+      runningStatus.top,
+      greaterThan(runningTitle.bottom - 1),
+      reason: 'running 行状态同样在第二行',
+    );
+    expect(
+      runningStatus.left,
+      closeTo(runningTitle.left, 2),
+      reason: '状态与标题左对齐',
     );
     // 仅 running+cancellable 可取消。
     expect(

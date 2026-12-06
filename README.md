@@ -10,12 +10,14 @@
 > Upstream copyright remains with JZYLukis and ZCode Pocket contributors; this
 > fork is distributed under the same Apache-2.0 license (see [LICENSE](LICENSE)).
 
-A native Android client (Flutter) for the ZCode desktop app. It brings
-multi-computer management, the task home, streaming conversations, approval
-interactions, branch selection, usage stats and more to your phone, keeping
-interaction habits consistent with the desktop. It connects to ZCode's
-official Web Remote Control channel (relay + V4 protocol); you need your own
-ZCode account and a running desktop.
+A native Android client (Flutter) for the ZCode desktop app (the code carries
+upstream's experimental iOS support as of 1.1.0, but this fork is only built
+and verified on Android — the [iOS](#ios) section describes upstream's
+distribution). It brings multi-computer management, the task home, streaming
+conversations, approval interactions, branch selection, usage stats and more
+to your phone, keeping interaction habits consistent with the desktop. It
+connects to ZCode's official Web Remote Control channel (relay + V4
+protocol); you need your own ZCode account and a running desktop.
 
 > **Unofficial project disclaimer**: This is a community-driven third-party
 > client. It is not affiliated with, authorized by, or endorsed by
@@ -141,11 +143,16 @@ upstream. The main differences:
 
 **Feature differences**
 
-- Official rewards: the upstream 1.0.11 Welfare Center (per-account reward
+- Official rewards: the upstream Welfare Center (per-account reward
   lookup/claiming plus cooldown-limited reminders) is adopted, and the
   fork-original drawer claim card is kept (direct marketing API + phone-side
   Aliyun captcha + desktop-executed claim). The upstream home claim card is
-  not mounted — the home screen stays free of promo cards
+  not mounted — the home screen stays free of promo cards. The upstream 1.1.0
+  "Official welfare features" master switch (off by default) also gates the
+  drawer claim card: while it is off the drawer shows no card and no official
+  welfare request is sent; turn it on under Settings → Welfare Center
+- iOS build: the iOS project and experimental support are synced from
+  upstream 1.1.0, but this fork is only built and verified on Android
 - Automatic backfill of headerless window heads (200-row pages): the file
   change card of a huge turn appears without manual scrolling
 - Model panel: the background refresh chain re-pulls the task catalog
@@ -198,6 +205,11 @@ and account system — and fills gaps that a browser page leaves on a phone:
   "back to the start of this turn", one-question-at-a-time prompt cards,
   usage charts sized for phone widths, and plain-language error messages.
 
+The background guarantees above (foreground-service keep-alive, live
+background notifications, the Android Keystore) exist on Android only; iOS
+behaves differently (credentials go to the iOS Keychain and app data is
+likewise kept out of iCloud backup) — see [iOS](#ios).
+
 **Stated plainly:** if you are at your desk most of the time and only glance
 at progress on your phone now and then, the official web remote is enough.
 The scenario this app is really for is narrow but real: **you are away from
@@ -210,6 +222,8 @@ off-peak tasks not editable from the phone — see
 ## Requirements
 
 - Android 7.0+ (minSdk 24; arm64 / armv7 / x86_64, arm64 recommended)
+- iOS 15.0+ (iPhone only, portrait; experimental — sign an unsigned IPA
+  yourself, see [iOS](#ios))
 - A ZCode account you can sign in with, and a running desktop (or cloud
   session)
 - Logical screen width 320dp–840dp (portrait is the only main orientation)
@@ -236,9 +250,88 @@ verify after major desktop upgrades before filing a protocol bug.
 
 ## iOS
 
-The iOS port is in development, unreleased, and experimental — no prebuilt
-packages, no build support, and iOS-related issues are not accepted for now.
-(The `app/ios/` directory contains work-in-progress sources.)
+Since v1.1.0 the iOS build is public as **experimental**: it is not on the
+App Store and does not use TestFlight. Only an **unsigned IPA** is published,
+and you install it by signing it with **your own Apple ID** (sideloading).
+Features are mostly on par with Android; the differences are listed below.
+Real-device verification has been limited, so treat it as a version that
+works but is still being polished.
+
+### Installing on iOS
+
+1. Download `zcode-pocket-<version>-ios-unsigned.ipa` from
+   [Releases](https://github.com/JZYLukis/zcode-pocket/releases) and check its
+   SHA-256 against the `SHA256SUMS` file published alongside it.
+2. Install a signing tool on your computer: [Sideloadly](https://sideloadly.io)
+   (Windows / macOS) or [AltStore](https://altstore.io) (AltServer on
+   Windows / macOS).
+3. Connect the iPhone with a cable, then follow the tool's instructions to
+   sign in with your own Apple ID and sign and install the app.
+4. If the first launch says "Untrusted Developer", trust the developer under
+   Settings → General → VPN & Device Management (the normal iOS sideloading
+   step; menu names vary slightly between iOS versions).
+5. A free Apple ID signature expires after 7 days, after which the app will
+   not open; re-sign (refresh) it with the **same Apple ID** to keep using it.
+   The exact steps and limits follow your signing tool's instructions.
+
+### Differences from Android
+
+1. **No background connection.** iOS has no foreground service. While the app
+   is in the foreground, notifications arrive in real time; once the app goes
+   to the background iOS suspends it, so the connection cannot be relied on
+   and there are **no live background notifications**; on return the app
+   reconnects and back-fills a summary such as "completed N tasks while you
+   were away / waiting for your approval". Android's "approval alerts" background
+   keep-alive does not exist on iOS. Approval notifications use the
+   time-sensitive interruption level, which Focus modes do not mute by default.
+2. **No in-app updates.** The iOS build hides the "Software update" entry; a
+   new version means downloading the IPA again and re-signing it (re-signing
+   with the same Apple ID normally installs over the existing app).
+3. **Voice input** uses Apple's speech recognition (Siri and Dictation must be
+   enabled in system settings; available languages depend on what Apple
+   offers in your region).
+4. **App lock** supports Face ID / Touch ID / the device passcode (system
+   verification UI); the "screenshot protection" switch is hidden on iOS (no
+   equivalent capability); while the app lock is active, the app-switcher
+   snapshot shows the lock screen instead of content.
+5. **QR pairing** has a live camera preview on iOS, and pasting a pairing
+   link also works.
+6. **Attachments** can be picked from the Files app; "Photos" in the plus
+   sheet picks from your photo library (HEIC photos are converted to JPEG
+   before sending).
+7. **Local network**: the first time the LAN fallback channel is used, iOS
+   asks for "Local Network" permission.
+8. **Shortcuts**: long-pressing the home-screen icon still offers the two
+   shortcuts (new task / recent session); their titles are Chinese only for now.
+
+### iOS privacy
+
+- Account credentials live in the iOS Keychain (readable after first unlock;
+  not synced through iCloud Keychain and not migrated to other devices).
+- The app data directory is excluded from iCloud backup (the same stance as
+  Android's disabled cloud backup).
+- **Uninstalling the app does not clear account data in the Keychain** (iOS
+  system behavior). To remove it completely, delete the computers and
+  accounts in the app first, then uninstall.
+- After re-signing with a **different Apple ID**, whether previously saved
+  login data can still be read is **not verified yet**.
+
+### Known limitations (iOS)
+
+- iPhone only (no iPad), portrait.
+- Free Apple ID signatures expire after 7 days and must be refreshed with the
+  same Apple ID.
+- No live background notifications and no in-app updates (differences 1 and 2
+  above).
+- After re-signing with a different Apple ID, existing login data is
+  unverified.
+
+### Verification status
+
+The iOS build has been sideloaded and used on a physical iPhone, but it has
+**not gone through systematic acceptance across devices and scenarios**, so
+coverage is limited. Bug reports are welcome — please include your iOS
+version, device model, and the signing tool you used.
 
 ## Installation
 
@@ -247,6 +340,9 @@ Grab a prebuilt APK from [Releases](https://github.com/JZYLukis/zcode-pocket/rel
 read [Signing and switching builds](#signing-and-switching-builds): the
 signatures differ and switching requires uninstalling, which erases local data.
 Per-version changes and upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
+
+For iOS the distribution differs: download an unsigned IPA and sign it
+yourself — see [iOS](#ios).
 
 ## Verifying downloads
 
@@ -279,6 +375,13 @@ You don't have to trust the APKs — you can verify them:
    machine-verified. Self-built APKs are debug-signed unless you configure
    your own keystore (see below), so their signature will differ by design.
 
+**The iOS IPA is unsigned**, so there is no certificate fingerprint to
+verify: check its SHA-256 against `SHA256SUMS` in the release. The IPA is
+built from the corresponding tag's code on GitHub Actions in the public
+repository; the run is listed under the "iOS IPA (unsigned)" workflow on the
+Actions page. The signing tool signs it with your own certificate when you
+install, so the Android fingerprint above does not apply.
+
 ## Build
 
 ```bash
@@ -289,6 +392,14 @@ flutter build apk --split-per-abi
 Without `app/android/key.properties`, release builds fall back to debug
 signing (fine for personal use); configure your own signing for wider
 distribution.
+
+iOS (needs macOS + Xcode):
+
+```bash
+flutter build ios --release --no-codesign
+```
+
+The output is unsigned; see [iOS](#ios) for signing and installation.
 
 ### Signing and switching builds
 
@@ -346,6 +457,14 @@ in settings.
 - Account credentials are stored in the Android keystore; Android backup is
   disabled (`allowBackup=false`), so app data is not copied into cloud
   backups.
+- **iOS**: account credentials live in the iOS Keychain (readable after
+  first unlock; not synced through iCloud Keychain and not migrated to other
+  devices).
+- **iOS**: the app data directory is excluded from iCloud backup (the same
+  stance as Android's disabled cloud backup).
+- **Uninstalling on iOS does not clear the Keychain** (system behavior). To
+  remove it completely, delete the computers and accounts in the app first,
+  then uninstall.
 - **Lock screen**: by default Android may show notification content on the
   lock screen. ZCode Pocket notifications contain the task title and up to
   60 characters of the latest assistant reply; the optional foreground
@@ -409,6 +528,11 @@ status and workaround.
 - Not applicable to HarmonyOS NEXT (Android APK).
 - Verified mainly on mainstream Android and foldable devices; other devices
   are welcome to open issues.
+
+The experimental iOS build has its own limits (see [iOS](#ios)): no live
+background notifications, no in-app updates (download the IPA and re-sign),
+iPhone and portrait only, free Apple ID signatures expire after 7 days, and
+login data after re-signing with a different Apple ID is unverified.
 
 ## Maintenance
 

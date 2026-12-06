@@ -1,4 +1,4 @@
-// 对抗审查 ④/②：Dart 侧 invokeMethod 的方法名必须与原生 when 分支
+// 对抗审查发现：Dart 侧 invokeMethod 的方法名必须与原生 when 分支
 // 一一对应——通道名/方法名错配在运行时表现为 MissingPluginException 被
 // catch 吞掉（应用内更新"永远已是最新"事故）。本测试静态解析两侧源码
 // 做契约断言（android_manifest_guard 同族静态守卫先例）。

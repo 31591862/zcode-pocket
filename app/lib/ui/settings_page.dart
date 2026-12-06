@@ -43,6 +43,36 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _groupCard(BuildContext context, bool isDark, List<Widget> rows) =>
       settingsGroupCard(context, isDark, rows);
 
+  /// 行尾摘要 + 箭头（上游 1.1.0：福利中心标注「未开启 / 已开启」）。
+  Widget _trailingWithSummary(BuildContext context, String summary) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 132),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // 放不下折到第二行，不省略（1.0.11 真机走查：窄屏英文下摘要
+          // 被截成「Light · Engl」）；右对齐贴着箭头。
+          Flexible(
+            child: Text(
+              summary,
+              translate: false,
+              maxLines: 2,
+              textAlign: TextAlign.end,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppType.uiXs,
+                color: context.colors.foregroundSubtle,
+              ),
+            ),
+          ),
+          const SizedBox(width: 2),
+          const Icon(Icons.chevron_right, size: 18),
+        ],
+      ),
+    );
+  }
+
   /// 外观（主题/语言）锚定下拉的链接（各一）。
   final _themeMenuLink = LayerLink();
   final _localeMenuLink = LayerLink();
@@ -350,7 +380,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   '查看各账号福利活动、领取状态与福利包余量',
                   style: TextStyle(fontSize: AppType.uiCaption),
                 ),
-                trailing: const Icon(Icons.chevron_right, size: 18),
+                trailing: _trailingWithSummary(
+                  context,
+                  app.uiPrefs.welfareEnabled ? tr('已开启') : tr('未开启'),
+                ),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const SettingsWelfarePage()),
                 ),
