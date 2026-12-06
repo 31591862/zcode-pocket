@@ -7,3 +7,6 @@ local.properties
 *.p12
 .dart_tool/
 build/
+
+# 测试副产物：真实字体截图与设计守卫输出（跑 flutter test 时写到仓库根目录）
+/tools/logs/
