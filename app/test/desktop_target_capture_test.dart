@@ -172,7 +172,8 @@ void main() {
         for (var i = 0; i < 12; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
-        expect(find.byKey(const ValueKey('home-stale-strip')), findsOneWidget);
+        // fork：缓存内容提示并入顶栏副行（不再有占列表的 home-stale-strip）。
+        expect(find.textContaining('上次同步内容'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await snapWithRealFonts(tester, 'desktop-target-${entry.key}-$theme');
       });

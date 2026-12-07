@@ -229,8 +229,10 @@ const _customEn = <String, String>{
   '加载更早消息': 'Load earlier messages',
   '正在思考…': 'Thinking…',
   '正在恢复工作区': 'Restoring workspace',
-  // 首页缓存条只说「上次的内容」；结论由顶部状态横幅说一次。
+  // 首页缓存内容提示只说「上次的内容」；结论由顶部状态横幅说一次。
+  // fork：该提示并入顶栏副行——与状态同句时用短形（避免副行被截断）。
   '显示上次同步内容': 'Showing last synced content',
+  '上次同步内容': 'Cached content',
   '电脑端已切换到账号「': 'Desktop switched to “',
   '这台电脑有多个在线连接': 'Multiple desktop connections',
   '电脑端 ZCode 不在线，或换了账号':

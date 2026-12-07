@@ -352,9 +352,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('cross-task-card-t2')));
     await tester.pump();
     expect(
-      find.byKey(const ValueKey('home-stale-strip')),
+      find.textContaining('上次同步内容'),
       findsNothing,
-      reason: '导航等待期间不得先闪“恢复中/连接中”状态',
+      reason: '导航等待期间不得先闪“恢复中/缓存内容”状态',
     );
     expect(find.text('正在连接工作区…'), findsNothing);
 
@@ -373,8 +373,18 @@ void main() {
     await tester.pump();
 
     // 2026-11-20：蓝色提示条移除（太高且遮挡列表）——恢复中状态改由
-    // 顶栏标题副行表达；缓存首页照常保留。
-    expect(find.text('连接中…'), findsOneWidget, reason: '顶栏副行标注连接中（替代原提示条）');
+    // 顶栏标题副行表达；缓存首页照常保留。fork（1.1.0 合并后）：缓存内容
+    // 提示同样并入副行（与状态同句），列表不再挂缓存条。
+    expect(
+      find.textContaining('连接中…'),
+      findsOneWidget,
+      reason: '顶栏副行标注连接中（替代原提示条）',
+    );
+    expect(
+      find.textContaining('上次同步内容'),
+      findsOneWidget,
+      reason: '副行同时说明这些是上次同步的内容',
+    );
     expect(find.text('项目A运行任务'), findsOneWidget, reason: '连接恢复中不得把已有首页整屏替换为转圈');
     expect(find.text('运行中'), findsNothing, reason: '缓存 running 不得冒充当前仍运行');
     expect(find.text('空闲'), findsWidgets);
@@ -840,70 +850,15 @@ void main() {
 
     expect(find.text('电脑端已切换到账号「公司号」'), findsOneWidget);
     expect(find.text('显示上次同步内容'), findsOneWidget,
-        reason: '缓存条只说「上次的内容」——结论由横幅说一次，两条不重复陈述');
+        reason: '顶栏副行只说「上次的内容」——结论由横幅说一次，不重复陈述');
     expect(find.text('显示上次同步内容 · 电脑端已换账号'), findsNothing);
     expect(find.text('项目A运行任务'), findsOneWidget, reason: '缓存首页照常保留');
     expect(find.text('换账号重连'), findsOneWidget,
-        reason: '目检结论：上下两条各放一次同一动作属冗余，只留横幅那一处');
-
-    // 横幅的主动作是「换账号重连」：缓存条保留「刷新」＝重查下落。
-    await tester.tap(find.byKey(const ValueKey('home-stale-strip-action')));
-    await tester.pump();
-    expect(app.rechecks, 1);
-    expect(app.reconnects, 0);
-    expect(app.homeRefreshes, 0);
+        reason: '主动作只在横幅出现一次');
 
     await tester.tap(find.text('换账号重连'));
     await tester.pump();
     expect(app.reconnects, 1, reason: '点横幅「换账号重连」＝改指到那个账号下的同一台机器');
-  });
-
-  testWidgets('两条堆叠横幅同规格：左缘、动作右缘、高度对齐', (tester) async {
-    await _narrow(tester);
-    await _pumpWaiting(
-      tester,
-      _HomeApp()
-        ..tasks = rows()
-        ..homePhase = LinkPhase.waitingDesktop
-        ..homeTarget = movedTarget,
-    );
-    // 1.0.11 走查：此前横幅内边距 16、缓存条 12（左缘差 4dp）；缓存条的
-    // 「刷新」是带内边距的按钮（右缘差约 14dp）；条高 56 对 35。
-    final banner = find
-        .ancestor(
-          of: find.text('换账号重连'),
-          matching: find.byType(Material),
-        )
-        .first;
-    final strip = find.byKey(const ValueKey('home-stale-strip'));
-    final bannerIcon = find.descendant(
-      of: banner,
-      matching: find.byIcon(Icons.swap_horiz),
-    );
-    final stripIcon = find.descendant(
-      of: strip,
-      matching: find.byIcon(Icons.sync),
-    );
-    expect(
-      (tester.getRect(bannerIcon).left - tester.getRect(stripIcon).left).abs(),
-      lessThanOrEqualTo(1),
-      reason: '两条的图标左缘对齐',
-    );
-    expect(
-      (tester.getRect(find.text('换账号重连')).right -
-              tester.getRect(
-                find.byKey(const ValueKey('home-stale-strip-action')),
-              )
-              .right)
-          .abs(),
-      lessThanOrEqualTo(1),
-      reason: '两条的动作文字右缘对齐',
-    );
-    expect(
-      tester.getSize(strip).height,
-      moreOrLessEquals(tester.getSize(banner).height, epsilon: 1),
-      reason: '两条同高',
-    );
   });
 
   testWidgets('等待桌面且查不到下落：横幅「刷新」＝立即重查，不再等 30 秒超时', (
@@ -919,30 +874,12 @@ void main() {
 
     expect(find.text('等待桌面端确认…（ZCode 需保持运行）'), findsOneWidget);
     expect(find.text('显示上次同步内容'), findsOneWidget);
-    // 「刷新」上移到横幅（点横幅任意处即可），缓存条不再放第二处。
+    // 「刷新」上移到横幅（点横幅任意处即可）；顶栏副行不再放动作。
     expect(find.text('刷新'), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-stale-strip-action')), findsNothing);
     await tester.tap(find.text('刷新'));
     await tester.pump();
     expect(app.rechecks, 1, reason: '未配上中继时刷新工作区只会超时');
     expect(app.homeRefreshes, 0);
-  });
-
-  testWidgets('中继已连只差工作区桥：刷新沿用刷新工作区', (tester) async {
-    await _narrow(tester);
-    final app = await _pumpWaiting(
-      tester,
-      _HomeApp()
-        ..tasks = rows()
-        ..homePhase = LinkPhase.connecting,
-    );
-
-    // 横幅「连接中…」没有动作：缓存条保留「刷新」。
-    expect(find.byKey(const ValueKey('home-stale-strip-action')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('home-stale-strip-action')));
-    await tester.pump();
-    expect(app.homeRefreshes, 1);
-    expect(app.rechecks, 0);
   });
 
   testWidgets('确实不在线：横幅说不在线并自带「刷新」，没有改指动作', (
@@ -966,9 +903,8 @@ void main() {
         reason: '结论只在横幅说一次');
     expect(find.text('换账号重连'), findsNothing);
     // 1.0.11 走查：离线横幅提到「换了账号」却没有任何入口——「刷新」＝
-    // 立即重查下落，放在横幅上；缓存条不再重复一处。
+    // 立即重查下落，放在横幅上；顶栏副行不再重复一处动作。
     expect(find.text('刷新'), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-stale-strip-action')), findsNothing);
     await tester.tap(find.text('刷新'));
     await tester.pump();
     expect(app.rechecks, 1);

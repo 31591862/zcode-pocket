@@ -1134,6 +1134,16 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
             _taskNavigationPending || !(terminalPhase || waitingBanner)
             ? const SizedBox.shrink()
             : _PhaseBanner();
+        // 缓存内容提示（fork：上游 1.0.11 的缓存条并入顶栏副行）：非在线
+        // 且首页有上次内容时在副行标注内容来源——不再占列表一行、不遮挡
+        // 首行。导航等待期与搜索态不闪（与旧缓存条的显示条件一致）。
+        final showCachedNote =
+            !_taskNavigationPending &&
+            !_searchOpen &&
+            app.phase != LinkPhase.online &&
+            app.phase != LinkPhase.invalid &&
+            app.phase != LinkPhase.kicked &&
+            _hasHomeData(app);
         void openSettings() =>
             Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const SettingsPage()));
@@ -1236,7 +1246,11 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              subtitle: _appBarLinkStatus(app, context),
+              subtitle: _appBarLinkStatus(
+                app,
+                context,
+                staleNote: showCachedNote,
+              ),
               onUsageQuickView: () => showUsageQuickSheet(context),
               onSearchToggle: () {
                 // 关闭复用 _closeSearch——原实现只清
@@ -1541,7 +1555,14 @@ String? _workspaceLabelOf(Map<String, dynamic> ws) {
 /// 顶栏常驻当前电脑名，点击弹出档案面板。
 /// 顶栏副行：连接中/重连中/等待确认的瞬时状态（2026-11-20 用户反馈：
 /// 蓝色提示条太高且遮挡列表——状态收进标题副行，不占列表、不遮挡）。
-Widget? _appBarLinkStatus(AppState app, BuildContext context) {
+/// 顶栏副行：连接中/重连中状态 + 缓存内容提示（fork：上游 1.0.11 的首页
+/// 缓存条并入副行，不再占列表一行、不遮挡内容；条上的「刷新」入口已移除
+/// ——连接中/重连中与下拉刷新本就是同一动作）。
+Widget? _appBarLinkStatus(
+  AppState app,
+  BuildContext context, {
+  bool staleNote = false,
+}) {
   final (IconData? icon, String? text, Color? color) = switch (app.phase) {
     LinkPhase.reconnecting => (
       Icons.sync,
@@ -1550,11 +1571,37 @@ Widget? _appBarLinkStatus(AppState app, BuildContext context) {
     ),
     LinkPhase.connecting => (Icons.sync, '连接中…', context.colors.linkBlue),
     // 等待桌面确认由首页状态横幅承载（含「刷新」/换账号动作）；
-    // 顶栏副行只保留连接中/重连中，避免同句重复。
+    // 顶栏副行只保留连接中/重连中，状态不重复。
     LinkPhase.waitingDesktop => (null, null, null),
     _ => (null, null, null),
   };
-  if (icon == null || text == null || color == null) return null;
+  if (icon == null || text == null || color == null) {
+    // 状态由横幅承载（等待桌面/连接失败）：副行只说内容是上次同步的。
+    if (!staleNote) return null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.sync, size: 10, color: context.colors.linkBlue),
+        const SizedBox(width: 3),
+        Flexible(
+          child: Text(
+            homeStaleStripText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppType.uiXs,
+              color: context.colors.linkBlue,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+  // 连接中/重连中：状态与缓存提示同句（整串预翻译，动态阶段详情不二次
+  // 翻译；同句用短形，避免顶栏副行被截断）。
+  final line = staleNote
+      ? '${tr(text)} · ${tr(homeStaleNoteShort)}'
+      : text;
   return Row(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -1562,7 +1609,8 @@ Widget? _appBarLinkStatus(AppState app, BuildContext context) {
       const SizedBox(width: 3),
       Flexible(
         child: Text(
-          text,
+          line,
+          translate: !staleNote,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: AppType.uiXs, color: color),
@@ -2006,21 +2054,11 @@ Future<void> recheckDesktopFromHome(BuildContext context, AppState app) async {
   );
 }
 
-/// 缓存条的文案：只说「这是上次的内容」。结论由顶部状态横幅说一次——
-/// 两条堆叠的横幅各说一遍同一状态属重复（1.0.11 走查）。刷新入口是否
-/// 在这条上见 [bannerOwnsRefresh]。
+/// 缓存内容提示（fork：上游 1.0.11 的缓存条并入顶栏副行）：只说「这是
+/// 上次的内容」，结论由顶部状态横幅说一次。状态由横幅承载时用完整句；
+/// 与状态同句时用短形，避免顶栏副行被截断。
 const homeStaleStripText = '显示上次同步内容';
-
-/// 顶部状态横幅是否已经带了「刷新」：等待桌面、且不是换账号／多连接
-/// 这两种另有主动作的结论。带了的话缓存条不再放第二处——动作只出现
-/// 一次（换账号重连／选择连接仍在横幅，缓存条保留「刷新」供重查下落）。
-bool bannerOwnsRefresh(AppState app) {
-  if (app.phase != LinkPhase.waitingDesktop) return false;
-  return switch (app.desktopTarget?.kind) {
-    DesktopTargetKind.movedToAccount || DesktopTargetKind.ambiguous => false,
-    _ => true,
-  };
-}
+const homeStaleNoteShort = '上次同步内容';
 
 /// 连接状态横幅：非 online 时显示（失效→重扫、被踢→说明、重连中→提示）。
 class _PhaseBanner extends StatelessWidget {
@@ -3334,47 +3372,6 @@ bool _hasHomeData(AppState app) =>
     app.projectTasks.isNotEmpty ||
     (app.taskList?.cards.isNotEmpty ?? false);
 
-/// 非在线但有上次内容时的首页提示条：不伪装实时，也给手动刷新入口。
-/// 文案只说「上次的内容」，结论交给顶部状态横幅（1.0.11 走查：两条
-/// 堆叠横幅重复陈述同一状态）；内边距、字号与横幅同规格，两条的左缘、
-/// 动作右缘、高度对齐。横幅已带「刷新」时这条不再放第二处。
-class _HomeStaleStrip extends StatelessWidget {
-  final AppState app;
-  const _HomeStaleStrip(this.app);
-
-  @override
-  Widget build(BuildContext context) {
-    final color = context.colors.linkBlue;
-    final refresh = !bannerOwnsRefresh(app);
-    final textStyle = TextStyle(fontSize: AppType.uiCaption, color: color);
-    return Material(
-      key: const ValueKey('home-stale-strip'),
-      color: color.withValues(alpha: AppAlpha.faint),
-      child: InkWell(
-        onTap: refresh
-            ? () => unawaited(recheckDesktopFromHome(context, app))
-            : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              Icon(Icons.sync, size: 16, color: color),
-              const SizedBox(width: 8),
-              Expanded(child: Text(homeStaleStripText, style: textStyle)),
-              if (refresh)
-                Text(
-                  tr('刷新'),
-                  key: const ValueKey('home-stale-strip-action'),
-                  style: textStyle.copyWith(fontWeight: FontWeight.w600),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 任务列表：双源合并模型驱动（置顶/运行中/全部三区，归档剔除）。
 class _TaskList extends StatelessWidget {
   final void Function(TaskCardData) onOpen;
@@ -3455,35 +3452,28 @@ class _TaskList extends StatelessWidget {
     final app = AppStateScope.of(context);
     final index = app.sessionsIndex;
     if (holdForTaskNavigation && query.trim().isEmpty) {
-      // 2026-11-05 反馈：三分支统一 Column[strip 槽, Expanded(Home)]
-      // 树形——槽位恒在（在线=SizedBox.shrink），_TaskHomeViewState 在
-      // hold↔在线↔恢复三分支切换间不再销毁重建（滚动位置/展开计数
-      // 静默重置的「整页刷新了一下」观感根因）。
-      return Stack(
-        children: [
-          Positioned.fill(
-            child: _TaskHomeView(
-              onOpen: onOpenCross ?? (_) {},
-              now: homeNow,
-              compact: compact,
-              selectedSessionId: selectedSessionId,
-              showNewTaskNav: showNewTaskNav,
-              onNew: onNew,
-              multiSelectMode: multiSelectMode,
-              selectedTaskIds: selectedTaskIds,
-              onToggleTaskSelected: onToggleTaskSelected,
-              onEnterMultiSelect: onEnterMultiSelect,
-              mode: homeMode,
-              onModeChanged: onModeChanged,
-              groupVisibleCounts: groupVisibleCounts,
-              fullyExpandedGroups: fullyExpandedGroups,
-              onProgressChanged: onProgressChanged,
-              onLongPress: onCrossLongPress,
-              onPaneCollapse: onPaneCollapse,
-            ),
-          ),
-          const Positioned(top: 0, left: 0, right: 0, child: SizedBox.shrink()),
-        ],
+      // 2026-11-05 反馈：三分支统一返回 _TaskHomeView（同类型元素复用——
+      // hold↔在线↔恢复三分支切换间不销毁重建 State：滚动位置/展开计数
+      // 静默重置的「整页刷新了一下」观感根因）。上游 1.0.11 的缓存条已
+      // 并入顶栏副行（fork），列表不再挂任何浮层槽位。
+      return _TaskHomeView(
+        onOpen: onOpenCross ?? (_) {},
+        now: homeNow,
+        compact: compact,
+        selectedSessionId: selectedSessionId,
+        showNewTaskNav: showNewTaskNav,
+        onNew: onNew,
+        multiSelectMode: multiSelectMode,
+        selectedTaskIds: selectedTaskIds,
+        onToggleTaskSelected: onToggleTaskSelected,
+        onEnterMultiSelect: onEnterMultiSelect,
+        mode: homeMode,
+        onModeChanged: onModeChanged,
+        groupVisibleCounts: groupVisibleCounts,
+        fullyExpandedGroups: fullyExpandedGroups,
+        onProgressChanged: onProgressChanged,
+        onLongPress: onCrossLongPress,
+        onPaneCollapse: onPaneCollapse,
       );
     }
     if (app.phase != LinkPhase.online) {
@@ -3533,81 +3523,63 @@ class _TaskList extends StatelessWidget {
           ],
         );
       }
-      // 性能（2026-10-27 用户）：非在线但有上次内容时保留首页，
-      // 明确标注恢复中，而不是整屏等待；失效/被踢终态不放开。
+      // 性能（2026-10-27 用户）：非在线但有上次内容时保留首页，而不是
+      // 整屏等待；失效/被踢终态不放开。「上次的内容」提示在顶栏副行
+      //（fork：不再用占列表一行的缓存条）。
       if (query.trim().isEmpty &&
           app.phase != LinkPhase.invalid &&
           app.phase != LinkPhase.kicked &&
           _hasHomeData(app)) {
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: _TaskHomeView(
-                now: homeNow,
-                stale: true,
-                compact: compact,
-                selectedSessionId: selectedSessionId,
-                showNewTaskNav: showNewTaskNav,
-                onNew: onNew,
-                multiSelectMode: multiSelectMode,
-                selectedTaskIds: selectedTaskIds,
-                onToggleTaskSelected: onToggleTaskSelected,
-                onEnterMultiSelect: onEnterMultiSelect,
-                mode: homeMode,
-                onModeChanged: onModeChanged,
-                groupVisibleCounts: groupVisibleCounts,
-                fullyExpandedGroups: fullyExpandedGroups,
-                onProgressChanged: onProgressChanged,
-                onLongPress: onCrossLongPress,
-                onPaneCollapse: onPaneCollapse,
-                onOpen: (task) {
-                  if (app.conversation == null) {
-                    TopNotice.show(message: '正在重连，稍后打开');
-                    return;
-                  }
-                  (onOpenCross ?? (_) {})(task);
-                },
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: _HomeStaleStrip(app),
-            ),
-          ],
+        return _TaskHomeView(
+          now: homeNow,
+          stale: true,
+          compact: compact,
+          selectedSessionId: selectedSessionId,
+          showNewTaskNav: showNewTaskNav,
+          onNew: onNew,
+          multiSelectMode: multiSelectMode,
+          selectedTaskIds: selectedTaskIds,
+          onToggleTaskSelected: onToggleTaskSelected,
+          onEnterMultiSelect: onEnterMultiSelect,
+          mode: homeMode,
+          onModeChanged: onModeChanged,
+          groupVisibleCounts: groupVisibleCounts,
+          fullyExpandedGroups: fullyExpandedGroups,
+          onProgressChanged: onProgressChanged,
+          onLongPress: onCrossLongPress,
+          onPaneCollapse: onPaneCollapse,
+          onOpen: (task) {
+            if (app.conversation == null) {
+              TopNotice.show(message: '正在重连，稍后打开');
+              return;
+            }
+            (onOpenCross ?? (_) {})(task);
+          },
         );
       }
       return AppLoading(app.phase == LinkPhase.offline ? '未连接电脑' : '连接中…');
     }
     // B 方案：空查询=全部任务主页；搜索时仍走既有当前/跨工作区结果。
     if (query.trim().isEmpty) {
-      // 同构包装（strip 槽=SizedBox.shrink，与 hold/恢复分支同树形）。
-      return Stack(
-        children: [
-          Positioned.fill(
-            child: _TaskHomeView(
-              onOpen: onOpenCross ?? (_) {},
-              now: homeNow,
-              compact: compact,
-              selectedSessionId: selectedSessionId,
-              showNewTaskNav: showNewTaskNav,
-              onNew: onNew,
-              multiSelectMode: multiSelectMode,
-              selectedTaskIds: selectedTaskIds,
-              onToggleTaskSelected: onToggleTaskSelected,
-              onEnterMultiSelect: onEnterMultiSelect,
-              mode: homeMode,
-              onModeChanged: onModeChanged,
-              groupVisibleCounts: groupVisibleCounts,
-              fullyExpandedGroups: fullyExpandedGroups,
-              onProgressChanged: onProgressChanged,
-              onLongPress: onCrossLongPress,
-              onPaneCollapse: onPaneCollapse,
-            ),
-          ),
-          const Positioned(top: 0, left: 0, right: 0, child: SizedBox.shrink()),
-        ],
+      // 与 hold/恢复分支同类型返回（State 复用，见上方注释）。
+      return _TaskHomeView(
+        onOpen: onOpenCross ?? (_) {},
+        now: homeNow,
+        compact: compact,
+        selectedSessionId: selectedSessionId,
+        showNewTaskNav: showNewTaskNav,
+        onNew: onNew,
+        multiSelectMode: multiSelectMode,
+        selectedTaskIds: selectedTaskIds,
+        onToggleTaskSelected: onToggleTaskSelected,
+        onEnterMultiSelect: onEnterMultiSelect,
+        mode: homeMode,
+        onModeChanged: onModeChanged,
+        groupVisibleCounts: groupVisibleCounts,
+        fullyExpandedGroups: fullyExpandedGroups,
+        onProgressChanged: onProgressChanged,
+        onLongPress: onCrossLongPress,
+        onPaneCollapse: onPaneCollapse,
       );
     }
     // 问题③（2026-10-25 用户拍板）：「任务」伪项目=主列表就地内联聚合

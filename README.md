@@ -162,7 +162,10 @@ upstream. The main differences:
   context on back
 - Branch label failures retry with backoff (no more "sometimes visible")
 - Home connection status is condensed into the app-bar subtitle (no more
-  list-covering banners)
+  list-covering banners); the "Showing last synced content" note is folded
+  into that subtitle too (the upstream 1.0.11 cached-content strip is not
+  mounted, and its refresh action is dropped — connecting/reconnecting
+  matches pull-to-refresh)
 - `SCROLL_TRACE` build-gated scroll diagnostics (off by default in
   release; pass `--dart-define=SCROLL_TRACE=true` for a diagnostic build)
 
