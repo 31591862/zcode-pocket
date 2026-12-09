@@ -328,26 +328,36 @@ class _ImageGrid extends StatelessWidget {
                         ),
                     ),
                 // 失败态整格可点重试；上传中遮罩显示进度。
+                // 遮罩/水波纹按图片同款圆角裁切——此前是直角矩形，上传中
+                // 盖住图片圆角，预览框看起来像没圆角（2026-12-09 反馈）。
                 if (a.error != null && !a.sourceUnavailable)
                   Positioned.fill(
-                    child: InkWell(
-                      key: ValueKey('pending-attachment-retry-${a.id}'),
-                      onTap: () => onRetry(a.id),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: InkWell(
+                        key: ValueKey('pending-attachment-retry-${a.id}'),
+                        onTap: () => onRetry(a.id),
+                      ),
                     ),
                   ),
                 if (a.error == null && !a.ready)
                   Positioned.fill(
-                    child: Container(
-                      color: context.colors.foreground.withValues(alpha: 0.45),
-                      alignment: Alignment.center,
-                      child: Text(
-                        a.progress < 0
-                            ? '待发'
-                            : '${(a.progress * 100).toInt()}%',
-                        style: TextStyle(
-                          fontSize: AppType.uiCaption,
-                          fontWeight: FontWeight.w600,
-                          color: context.colors.card,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: Container(
+                        color: context.colors.foreground.withValues(
+                          alpha: 0.45,
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          a.progress < 0
+                              ? '待发'
+                              : '${(a.progress * 100).toInt()}%',
+                          style: TextStyle(
+                            fontSize: AppType.uiCaption,
+                            fontWeight: FontWeight.w600,
+                            color: context.colors.card,
+                          ),
                         ),
                       ),
                     ),

@@ -267,7 +267,7 @@ void main() {
     );
   });
 
-  testWidgets('模型药丸：品牌 logo + 两级文字（GLM 高档）', (tester) async {
+  testWidgets('模型药丸：品牌图标 + 思考档（不显模型名，2026-12-09 拍板）', (tester) async {
     final app = _RowsApp([
       {'rowId': 1, 'kind': 'userInput', 'text': 'hi'},
       {'rowId': 2, 'kind': 'turnHeader', 'state': 'completedSuccess'},
@@ -298,10 +298,15 @@ void main() {
       findsOneWidget,
       reason: 'Paseo 参考：GLM 模型应显示官方 Z 字标（单色矢量）',
     );
+    // 2026-12-09 用户拍板：药丸只留图标 + 思考档，模型名不再显示。
+    expect(find.text('高'), findsOneWidget, reason: '唯一文字位=思考档');
     expect(
-      find.text('glm-5.3F'),
-      findsOneWidget,
-      reason: '模型名主文字（亮，保留 id 大小写）',
+      find.descendant(
+        of: find.byKey(const ValueKey('model-switch')),
+        matching: find.text('glm-5.3F'),
+      ),
+      findsNothing,
+      reason: '模型名不再显示',
     );
     expect(find.text('高'), findsOneWidget, reason: '思考档次级文字（暗一档）');
   });

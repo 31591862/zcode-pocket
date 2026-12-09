@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zcode_pocket/core/theme.dart';
 import 'package:zcode_pocket/ui/attachments_compose.dart';
 
 /// 回填律：附件区两轮真机反馈——
@@ -96,6 +97,17 @@ void main() {
     );
     expect(find.textContaining('50%'), findsOneWidget);
     expect(find.textContaining('上传失败'), findsOneWidget);
+    // 2026-12-09 反馈：上传中遮罩此前是直角矩形、盖住图片圆角——现与
+    // 图片同款圆角裁切。
+    final scrimClip = tester.widget<ClipRRect>(
+      find
+          .ancestor(
+            of: find.textContaining('50%'),
+            matching: find.byType(ClipRRect),
+          )
+          .first,
+    );
+    expect(scrimClip.borderRadius, BorderRadius.circular(AppRadius.sm));
     await tester.tap(
       find.byKey(const ValueKey('pending-attachment-retry-bad')),
     );

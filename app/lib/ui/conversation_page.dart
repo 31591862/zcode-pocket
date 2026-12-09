@@ -4293,26 +4293,16 @@ class _ConversationPageState extends State<ConversationPage>
     return _thoughtNames[v] ?? v;
   }
 
-  /// 合并药丸标签（设计定稿，参考 Claude 系 App 连排格式）：
-  /// 模型与思考档本是一个提交单元（modelSelection），UI 合为一枚药丸
-  /// 「模型 · 档」；点开同一面板选择。空档只显模型名，全空回退「模型」。
-  // Paseo 参考（2026-10-23）：药丸两级文字——模型名（亮）+档位（暗）。
-  String _selectionMain(ConversationState? state) {
-    final m = _pillModelLabel(
-      _pendingModelId ?? '${state?.config?['model'] ?? ''}',
-    );
-    if (m.isNotEmpty) return m;
-    return _thoughtLabelOf(state).isEmpty ? '模型' : '思考';
-  }
-
-  String? _selectionSub(ConversationState? state) {
-    final m = _pillModelLabel(
-      _pendingModelId ?? '${state?.config?['model'] ?? ''}',
-    );
+  /// 药丸文字（2026-12-09 用户拍板）：输入栏只显示模型图标 + 思考档，
+  /// 不再显示模型名。档位为空时——有模型→留空（只图标 + 箭头）；无模型
+  /// →回落「模型」占位，保留入口可发现性（草稿/未选型态）。
+  String? _selectionThoughtOnly(ConversationState? state) {
     final t = _thoughtLabelOf(state);
-    // 模型缺位时思考档为主体，无次级。
-    if (m.isEmpty) return null;
-    return t.isEmpty ? null : t;
+    if (t.isNotEmpty) return t;
+    final m = _pillModelLabel(
+      _pendingModelId ?? '${state?.config?['model'] ?? ''}',
+    );
+    return m.isEmpty ? '模型' : null;
   }
 
   /// 在光标处插入触发文本（+ 弹层 / 技能面板共用）。
@@ -6817,8 +6807,10 @@ class _ConversationPageState extends State<ConversationPage>
                 // 合并药丸（2026-10-19）：模型+思考档一体展示，挂起点统一
                 // （任一挂起即亮）—— 角标语义延续。批4 同族回落：
                 // 缓存预渲期 config 也从缓存读（离线/首帧药丸不空转「模型」）。
-                selectionMain: _selectionMain(effState),
-                selectionSub: _selectionSub(effState),
+                // 2026-12-09 用户拍板：药丸只显示模型图标 + 思考档，不显示
+                // 模型名（次级位承载档位；无模型时回落「模型」占位）。
+                selectionMain: '',
+                selectionSub: _selectionThoughtOnly(effState),
                 selectionBrand: brandLogoAsset(
                   _pendingModelId ?? '${effState?.config?['model'] ?? ''}',
                 ),

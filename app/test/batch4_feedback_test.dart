@@ -47,6 +47,37 @@ class _RowsApp extends AppState {
       );
 }
 
+/// 药丸拍板批（2026-12-09）：带模型+思考档的 config 夹具。
+class _ModelRowsApp extends _RowsApp {
+  _ModelRowsApp()
+    : super(const [
+        {'rowId': 1, 'kind': 'userInput', 'text': 'hi'},
+        {'rowId': 2, 'kind': 'turnHeader', 'state': 'completedSuccess'},
+      ], 'idle');
+
+  @override
+  Future<SessionCacheEntry?> readSessionCache(String id) async =>
+      SessionCacheEntry(
+        deviceSid: 'd1',
+        sessionId: id,
+        rows: rows,
+        logEpoch: 'e1',
+        lastSeq: rows.length,
+        firstRowId: 1,
+        totalCount: rows.length,
+        snapshotControl: {
+          'title': '药丸',
+          'control': {'phase': controlPhase},
+          'config': {'model': 'GLM-5.3', 'thought': 'high'},
+          'usage': {
+            'contextWindow': {'usedTokens': 12000, 'maxTokens': 1000000},
+          },
+        },
+        savedAt: DateTime.now().millisecondsSinceEpoch,
+        byteSize: 1024,
+      );
+}
+
 Widget _host(AppState app, Widget page, {Brightness b = Brightness.light}) =>
     AppStateScope(
       app: app,
@@ -374,5 +405,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(SnackBar), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('⑦ 模型药丸只显图标+思考档，不显模型名（2026-12-09 拍板）', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        _ModelRowsApp(),
+        const ConversationPage(sessionId: 's1', title: '药丸'),
+      ),
+    );
+    await _pump(tester);
+    final pill = find.byKey(const ValueKey('model-switch'));
+    expect(pill, findsOneWidget);
+    expect(
+      find.descendant(of: pill, matching: find.text('高')),
+      findsOneWidget,
+      reason: '药丸唯一的文字位显示思考档',
+    );
+    expect(
+      find.descendant(of: pill, matching: find.textContaining('GLM')),
+      findsNothing,
+      reason: '模型名不再显示（只留品牌图标）',
+    );
   });
 }
