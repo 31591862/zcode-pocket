@@ -674,7 +674,10 @@ ThemeData buildAppTheme([Brightness brightness = Brightness.light]) {
     // 波2 路 ：ThemeData.dark 把出厂 surface #141218 固化进 canvasColor
     // （copyWith colorScheme 不会重算该槽），DropdownButton 菜单底走它——
     // 深色收口到 card（官方 popover 基准）。
-    canvasColor: isDark ? c.card : null,
+    // 2026-12-10 用户反馈：浅色下拉刷新圆底发紫——浅色此前保留着 M3 出厂
+    // 紫白（canvasColor=#FEF7FF，RefreshIndicator 圆底即取它）；两档统一
+    // 收口到 card（浅色=纯白），与 colorScheme.surface 同值。
+    canvasColor: c.card,
     // 闭环（2026-10-23 像素实证）：ThemeData.dark 同样把出厂
     // onSurface #E6E0E9 烤进 textTheme 全系（bodyMedium/bodySmall/...）与
     // indicatorColor——所有未显式设色的文字（设置页行标题/任务卡副标题/

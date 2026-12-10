@@ -171,7 +171,10 @@ void main() {
     // 浅色侧对应槽必须保持出厂（null 直通语义抽验：非空即错）。
     final lt = buildAppTheme();
     expect(lt.dialogTheme.backgroundColor, isNull, reason: '浅色 dialogTheme 直通');
-    expect(lt.canvasColor, isNot(equals(0xFF2B2B2B)), reason: '浅色 canvasColor 出厂');
+    // 2026-12-10 用户反馈：下拉刷新圆底发紫——浅色 canvasColor 不再直通
+    // 出厂紫白 #FEF7FF（RefreshIndicator 圆底取它），与深色同口径收口到 card。
+    expectHex(lt.canvasColor, 0xFFFFFFFF, '浅色 canvasColor=card');
+    expect(identical(lt.canvasColor, AppThemeSpec.light.colors.card), isTrue);
     // 浅色 textTheme 出厂即烤 #1D1B20（M3 light onSurface—— 审查
     // 记录在案的既有浅色行为）；钉住该值防漂移（改动须解锁）。
     expectHex(lt.textTheme.bodyMedium!.color!, 0xFF1D1B20,

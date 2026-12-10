@@ -151,6 +151,9 @@ void main() {
     expectHex(t.colorScheme.onPrimary, 0xFFFFFFFF, 'colorScheme.onPrimary');
     expectHex(t.colorScheme.secondary, 0xFFE6E6E6, 'colorScheme.secondary');
     expectHex(t.colorScheme.surface, 0xFFFFFFFF, 'colorScheme.surface');
+    // 2026-12-10 用户反馈：下拉刷新圆底发紫——浅色 canvasColor 此前是
+    // M3 出厂紫白 #FEF7FF（RefreshIndicator 圆底取 canvasColor）；收口到 card。
+    expectHex(t.canvasColor, 0xFFFFFFFF, 'canvasColor(=card)');
     expectHex(t.colorScheme.error, 0xFFC62828, 'colorScheme.error(=destructive)');
     expectHex(t.appBarTheme.backgroundColor!, 0xFFFFFFFF, 'appBar.background');
     expectHex(t.appBarTheme.foregroundColor!, 0xFF262626, 'appBar.foreground');
