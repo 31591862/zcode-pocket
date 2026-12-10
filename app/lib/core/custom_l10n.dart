@@ -1676,6 +1676,53 @@ const _customEn = <String, String>{
     'Result unknown: could not confirm whether the edit took effect — please check the conversation and files',
   // 带附件的新建发送在建出任务后失败/取消：空任务仍在
   '新任务已创建，可重试或删除': 'The new task was created — retry or delete it',
+  // ---- 模型设置（ProviderSettings，2026-12-10）----
+  '模型设置': 'Model settings',
+  '供应商、API Key、模型启停与连通性（与桌面端同步）':
+    'Providers, API keys, model toggles and connectivity (synced with desktop)',
+  '供应商': 'Providers',
+  '个人供应商与模型可增删改，与桌面端实时同步':
+    'Personal providers and models can be edited, synced live with the desktop',
+  '添加供应商': 'Add provider',
+  '还没有个人供应商，点右上角「添加供应商」':
+    'No personal providers yet — tap Add provider above',
+  '桌面端未返回模型设置': 'The desktop returned no model settings',
+  '添加模型': 'Add model',
+  '连通性测试': 'Test connectivity',
+  '连通性测试通过': 'Connectivity test passed',
+  '未打开工作区，无法测试连通性':
+    'Open a workspace before testing connectivity',
+  '更多': 'More',
+  '上移': 'Move up',
+  '下移': 'Move down',
+  '编辑供应商': 'Edit provider',
+  '删除供应商': 'Delete provider',
+  '删除模型': 'Delete model',
+  '删除供应商？': 'Delete provider?',
+  '删除模型？': 'Delete model?',
+  '编辑模型配置': 'Edit model configuration',
+  '保存后该模型使用手动配置（不再自动跟随桌面推荐配置）':
+    'The model will use a manual configuration (no longer following the desktop recommended config)',
+  '重命名模型 ID': 'Rename model ID',
+  '供应商名称': 'Provider name',
+  'API 格式': 'API format',
+  '已配置，留空保持不变': 'Configured; leave blank to keep',
+  '可稍后填写': 'Optional',
+  'API Key 会经中继写入电脑端，与官方 Web 远端同契约。':
+    'The API key is sent through the relay to the desktop, the same contract as the official web remote.',
+  '请填写供应商名称': 'Enter a provider name',
+  'Base URL 需以 http:// 或 https:// 开头':
+    'Base URL must start with http:// or https://',
+  '请填写模型 ID': 'Enter a model ID',
+  '上下文窗口需为正整数（token）':
+    'Context window must be a positive integer (tokens)',
+  '上下文窗口（token）': 'Context window (tokens)',
+  '最大输出（token，可空）': 'Max output (tokens, optional)',
+  '输入能力': 'Input capabilities',
+  '图片': 'Image',
+  '视频': 'Video',
+  '可用': 'Available',
+  '不可用': 'Unavailable',
 };
 
 final _customPatterns = <_L10nPattern>[
@@ -2411,5 +2458,15 @@ final _customPatterns = <_L10nPattern>[
     RegExp(r'^(\d+) 个文件变更$'),
     '{count} files changed',
     {'count': 1},
+  ),
+  _L10nPattern(
+    RegExp(r'^刷新失败：([\s\S]+)$'),
+    'Refresh failed: {error}',
+    {'error': 1},
+  ),
+  _L10nPattern(
+    RegExp(r'^连通性测试失败：([\s\S]+)$'),
+    'Connectivity test failed: {error}',
+    {'error': 1},
   ),
 ];

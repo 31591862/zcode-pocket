@@ -153,6 +153,12 @@ upstream. The main differences:
   welfare request is sent; turn it on under Settings → Welfare Center
 - iOS build: the iOS project and experimental support are synced from
   upstream 1.1.0, but this fork is only built and verified on Android
+- Model settings: manage personal providers and models on the phone (add /
+  edit / delete / reorder, API key, base URL and API format, per-model enable
+  and context window) plus per-model connectivity tests — over the official
+  `provider-settings` remote channel, the same RPC as the desktop Model
+  Settings page. Only personal providers are listed (account and built-in
+  providers are hidden); plan connection switching remains on the desktop
 - Automatic backfill of headerless window heads (200-row pages): the file
   change card of a huge turn appears without manual scrolling
 - Model panel: the background refresh chain re-pulls the task catalog

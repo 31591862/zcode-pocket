@@ -10,6 +10,7 @@ import 'settings_accounts_page.dart';
 import 'settings_security_page.dart';
 import 'settings_conversation_page.dart';
 import 'settings_notifications_page.dart';
+import 'settings_model_provider_page.dart';
 import 'settings_voice_page.dart';
 import 'settings_welfare_page.dart';
 import 'subagents_page.dart';
@@ -343,6 +344,31 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: const Icon(Icons.chevron_right, size: 18),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const SubagentsPage()),
+                ),
+              ),
+              // 模型设置（2026-12-10 用户拍板 P1+P2）：供应商/API Key/模型
+              // 启停与连通性，走官方 provider-settings 通道（与桌面「模型
+              // 设置」页同一条 RPC）。
+              ListTile(
+                key: const ValueKey('settings-model-provider'),
+                leading: const Icon(
+                  Icons.tune,
+                  size: 24,
+                  color: _iconBlue,
+                ),
+                title: const Text(
+                  '模型设置',
+                  style: TextStyle(fontSize: AppType.uiBase),
+                ),
+                subtitle: const Text(
+                  '供应商、API Key、模型启停与连通性（与桌面端同步）',
+                  style: TextStyle(fontSize: AppType.uiCaption),
+                ),
+                trailing: const Icon(Icons.chevron_right, size: 18),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const SettingsModelProviderPage(),
+                  ),
                 ),
               ),
               ListTile(
