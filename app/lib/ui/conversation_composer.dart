@@ -209,12 +209,12 @@ class InputBar extends StatelessWidget {
     // 批3 观感审查 A（2026-10-23）：输入区底色深色下从 header 改
     // background——深色阴影不可见（黑35/50% 叠深底<1.2:1），输入卡
     // (#2B2B2B) 坐 header(#202020) 上台阶仅 1.15:1，浮起感塌陷只剩描边；
-    // 坐 background(#161616) 得 1.28:1 与任务卡同款台阶。浅色不动
-    // （header 白+阴影活，浮起感完整）。
+    // 坐 background(#161616) 得 1.28:1 与任务卡同款台阶。
+    // 2026-12-12 用户反馈：浅色下外底色（原 header 白）与上方灰色消息流
+    // 形成横向割裂带——现两档统一坐 background；输入卡自身仍用
+    // inputSurface（浅色纯白），浮起感由圆角+描边+阴影保留。
     return ColoredBox(
-      color: Theme.of(context).brightness == Brightness.dark
-          ? context.colors.background
-          : context.colors.header,
+      color: context.colors.background,
       child: SafeArea(
         top: false,
         child: Padding(

@@ -275,6 +275,17 @@ void main() {
     expect(find.byKey(const ValueKey('add-trigger')), findsOneWidget);
     expect(_mode(), findsOneWidget);
     expect(_plan(), findsOneWidget);
+    // 2026-12-12 用户反馈：输入框外围底色应与消息流同为 background 灰，
+    // 输入卡内部仍是 inputSurface 白（theme_freeze 已锁）。
+    final composerSurface = tester.widget<ColoredBox>(
+      find
+          .descendant(
+            of: find.byType(InputBar),
+            matching: find.byType(ColoredBox),
+          )
+          .first,
+    );
+    expect(composerSurface.color, AppThemeSpec.light.colors.background);
     expect(
       tester.getRect(_mode()).left,
       moreOrLessEquals(
