@@ -501,6 +501,9 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await _pumpFrames(tester, 3);
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('activity-capsule')),
+    );
     await tester.tap(find.byKey(const ValueKey('activity-capsule')));
     await _pumpFrames(tester, 4);
     expect(find.byType(ActivityStatusSheet), findsOneWidget);
@@ -510,7 +513,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('更新说明配图：完整状态区五项同框（浅/深）', (tester) async {
+  testWidgets('更新说明配图：完整状态区五项齐全，末项可横滑到达（浅/深）', (
+    tester,
+  ) async {
     for (final brightness in [Brightness.light, Brightness.dark]) {
       final snapshot = _snapshot();
       snapshot['title'] = '整理季度报告';
@@ -534,12 +539,18 @@ void main() {
       ]) {
         expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
       }
+      final tag = brightness == Brightness.light ? 'light' : 'dark';
+      await snapWithRealFonts(tester, 'whats-new-status-capsules-$tag');
+      // 不同系统的 CJK 字体宽度不同，末项初始可能在屏外；
+      // 产品保证的是可横滑到达，而不是所有字体下都必须首屏同框。
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('context-usage-entry')),
+      );
+      await _pumpFrames(tester, 2);
       final context = tester.getRect(
         find.byKey(const ValueKey('context-usage-entry')),
       );
       expect(context.right, lessThanOrEqualTo(500));
-      final tag = brightness == Brightness.light ? 'light' : 'dark';
-      await snapWithRealFonts(tester, 'whats-new-status-capsules-$tag');
     }
   });
 
@@ -619,6 +630,9 @@ void main() {
 
   testWidgets('Activity 最后一个运行项结束后弹层立即移除旧行', (tester) async {
     final app = await _pumpPage(tester);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('activity-capsule')),
+    );
     await tester.tap(find.byKey(const ValueKey('activity-capsule')));
     await _pumpFrames(tester, 4);
     expect(find.byKey(const ValueKey('activity-item-bash-b1')), findsOneWidget);

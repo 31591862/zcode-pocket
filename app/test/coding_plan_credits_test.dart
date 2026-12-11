@@ -7,6 +7,8 @@ import 'package:zcode_pocket/transport/companion_client.dart';
 import 'package:zcode_pocket/transport/conversation.dart';
 import 'package:zcode_pocket/transport/rpc_frame_transport.dart';
 
+import 'local_time_text.dart';
+
 /// 加油包只读契约：灰度、账号资格、请求载荷、余额口径与静默降级。
 class _Call {
   final String channel;
@@ -246,7 +248,7 @@ void main() {
     test('到期时间到分钟；不可解析静默省略', () {
       expect(
         codingPlanCreditsExpiryText('2026-12-31T12:30:00+08:00'),
-        endsWith('12:30'),
+        localIsoMinuteText('2026-12-31T12:30:00+08:00'),
       );
       expect(codingPlanCreditsExpiryText(''), isNull);
       expect(codingPlanCreditsExpiryText('not-a-date'), isNull);

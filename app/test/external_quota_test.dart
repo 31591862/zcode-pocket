@@ -26,6 +26,7 @@ import 'package:zcode_pocket/transport/conversation.dart';
 import 'package:zcode_pocket/transport/rpc_frame_transport.dart';
 import 'package:zcode_pocket/ui/usage_quick_sheet.dart';
 
+import 'local_time_text.dart';
 import 'real_font_snapshot.dart';
 
 class _UsageChannel extends ChannelClient {
@@ -3138,7 +3139,9 @@ void main() {
       expect(
         find.descendant(
           of: card,
-          matching: find.text('到期 2026-12-31 12:30'),
+          matching: find.text(
+            '到期 ${localIsoMinuteText('2026-12-31T12:30:00+08:00')}',
+          ),
         ),
         findsOneWidget,
       );
@@ -3181,7 +3184,9 @@ void main() {
       expect(
         find.descendant(
           of: card,
-          matching: find.text('Expires 2026-12-31 12:30'),
+          matching: find.text(
+            'Expires ${localIsoMinuteText('2026-12-31T12:30:00+08:00')}',
+          ),
         ),
         findsOneWidget,
       );

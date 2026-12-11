@@ -16,6 +16,7 @@ import 'package:zcode_pocket/transport/conversation.dart';
 import 'package:zcode_pocket/transport/rpc_frame_transport.dart';
 import 'package:zcode_pocket/ui/usage_page.dart';
 
+import 'local_time_text.dart';
 import 'real_font_snapshot.dart';
 
 class _LabelsChannel extends ChannelClient {
@@ -657,7 +658,12 @@ void main() {
       expect(find.byKey(const ValueKey('usage-credits-card')), findsOneWidget);
       expect(find.text('加油包'), findsOneWidget);
       expect(find.text('剩余 37.3% · 2 包'), findsOneWidget);
-      expect(find.text('最近到期 2026-12-31 12:30'), findsOneWidget);
+      expect(
+        find.text(
+          '最近到期 ${localIsoMinuteText('2026-12-31T12:30:00+08:00')}',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('购买加油包请到电脑端 ZCode'), findsOneWidget);
       expect(channel.creditCalls, hasLength(1));
       expect(
@@ -695,7 +701,12 @@ void main() {
       );
       expect(find.text('Credits packs'), findsOneWidget);
       expect(find.text('37.3% left · 2 packs'), findsOneWidget);
-      expect(find.text('Earliest expiry: 2026-12-31 12:30'), findsOneWidget);
+      expect(
+        find.text(
+          'Earliest expiry: ${localIsoMinuteText('2026-12-31T12:30:00+08:00')}',
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text('Buy credits packs in ZCode on your computer'),
         findsOneWidget,
