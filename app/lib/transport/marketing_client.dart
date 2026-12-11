@@ -10,7 +10,7 @@ import 'relay_v2.dart' show RelayV2AuthRequired, relayV2MaxHttpResponseBytes;
 /// 官方营销投放/福利领取直连客户端（经对抗审查修复批全面
 /// 收紧；手机端原生领取回到发布线）。
 ///
-/// 契约出处（官方最新源码快照 3.18.2 源码，已核实到行；4.0.0/4.1.2 复核一致）：
+/// 契约出处（官方最新源码快照 3.18.2 源码，已核实到行；4.0.0/4.1.2/4.2.0 复核一致）：
 /// - 投放查询：`GET /api/v1/marketing/touch?seq=N`，headers
 ///   `X-Device-Mid`(UUID)/`X-Client-Language`/`X-ZCode-App-Version`/
 ///   `Authorization`（可选——本应用只在有账号时拉取，故实现为必填）
@@ -55,15 +55,16 @@ class MarketingApiClient {
   /// 带它（真机验证成功的请求形态）。
   ///
   /// 维护：取值跟随官方桌面当前版本（4.0.0 真机实证可过，4.1.2 安装包
-  /// 契约复核一致并已跟进——真机发包后复核福利投放与领取）；官方桌面
-  /// 大版本更新后在更新评估里复核是否需要跟进，改值有测试钉住。
-  static const touchAppVersion = '4.1.2';
+  /// 契约复核一致并已跟进；4.2.0 线上实测该串被投放与配置端点接受、
+  /// 契约零变化——真机发包后复核福利投放与领取）；官方桌面大版本更新
+  /// 后复核是否需要跟进，改值有测试钉住。
+  static const touchAppVersion = '4.2.0';
 
   /// 验证码配置端点只接受桌面平台枚举（android 实测 400/code=3001，
   /// 2026-11-27 复测不变），这里只读公开 captcha 配置；领取请求的平台
-  /// 仍照实上报。版本串取当前官方桌面版本（3.19.0 / 4.0.0 / 4.1.2 实测
-  /// 下发同一份 captcha 配置）。
-  static const verificationConfigAppVersion = '4.1.2';
+  /// 仍照实上报。版本串取当前官方桌面版本（3.19.0 / 4.0.0 / 4.1.2 / 4.2.0
+  /// 实测下发同一份 captcha 配置）。
+  static const verificationConfigAppVersion = '4.2.0';
   static const verificationConfigPlatform = 'win32-x64';
 
   /// 官方端点来源（官方 `HTTP-Referer` 取值=端点 origin）。

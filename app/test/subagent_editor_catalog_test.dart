@@ -372,6 +372,9 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+    // 名称框新增常驻规则提示后，思考档在矮屏可能落到视口下沿；先滚到
+    // 可见再点，避免点在原坐标的空白处、后续菜单项从未打开。
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<String?>).last);
     await tester.tap(find.byType(DropdownButtonFormField<String?>).last);
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 100));

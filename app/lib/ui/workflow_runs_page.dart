@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import '../core/artifact_share.dart' show kArtifactShareBlockBytes;
 import '../core/l10n.dart' show l10nParens;
+import '../core/pdf_bytes.dart' as pdf_bytes;
 import '../core/localized_text.dart';
 import '../core/payload_guard.dart';
 import '../core/theme.dart';
@@ -170,22 +171,7 @@ bool artifactLooksPdfByExtension(String titleOrId) =>
 
 /// 首块字节嗅探 PDF 魔数（跳过可选 UTF-8 BOM 与前导 ASCII 空白后锚定 `%PDF-`，
 /// 避免正文引用 `%PDF-` 的纯文本/代码文件被误判为 PDF）。
-bool sniffPdfMagic(List<int> b) {
-  var i = 0;
-  if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) {
-    i = 3;
-  }
-  while (i < b.length &&
-      (b[i] == 0x20 || b[i] == 0x09 || b[i] == 0x0A || b[i] == 0x0D)) {
-    i++;
-  }
-  if (i + 5 > b.length) return false;
-  return b[i] == 0x25 && // %
-      b[i + 1] == 0x50 && // P
-      b[i + 2] == 0x44 && // D
-      b[i + 3] == 0x46 && // F
-      b[i + 4] == 0x2D; // -
-}
+bool sniffPdfMagic(List<int> b) => pdf_bytes.sniffPdfMagic(b);
 
 /// 首块字节嗅探（PNG/JPEG/GIF/WEBP/BMP 魔数；扩展名缺失或被骗时兜底）。
 bool sniffImageMagic(List<int> b) {
@@ -643,7 +629,7 @@ class _WorkflowRunsPageState extends State<WorkflowRunsPage> {
   /// B-/C-（2026-11-14）：演示模式批 原实现读 RPC 行的
   /// artifacts——RPC schema（transport.ts v4ConversationWorkflowRun
   /// SummarySchema.strict）根本没有该字段，artifacts 只在快照投影里，
-  /// 生产环境计数恒 0、测试夹具自造字段掩盖（fullsweep 同型事故）。
+  /// 生产环境计数恒 0、测试夹具自造字段掩盖。
   /// 修=与 lastEventSequence 同源联接投影 artifacts。
   Map<String, dynamic> _withProjectedLastEvent(
     Map<String, dynamic> run,

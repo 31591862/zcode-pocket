@@ -224,6 +224,17 @@ Map<String, dynamic> _snapshotWithLatest() => {
       'title': '文件改动审查',
       'control': const {'phase': 'completed'},
       'latestFileChanges': _latestHeader(),
+      'goal': {
+        'objective': '测试目标',
+        'status': 'active',
+        'timeUsedSeconds': 1,
+      },
+      'plan': {
+        'items': [
+          {'id': 'a', 'content': '实现状态区', 'status': 'inProgress'},
+          {'id': 'b', 'content': '验收', 'status': 'pending'},
+        ],
+      },
       'rows': {
         'firstRowId': 1,
         'totalCount': 2,
@@ -253,7 +264,9 @@ Map<String, dynamic> _snapshotWithLatest() => {
 
 /// 缓存预渲用的会话缓存条目：与 [_snapshotWithLatest] 同一份文件改动，
 /// 订阅快照到达前页面先展示它。
-SessionCacheEntry _cacheEntryWithLatest() => SessionCacheEntry(
+SessionCacheEntry _cacheEntryWithLatest({
+  Map<String, dynamic>? contextWindow,
+}) => SessionCacheEntry(
   deviceSid: 'dev-fix',
   sessionId: 's1',
   rows: const [
@@ -283,6 +296,8 @@ SessionCacheEntry _cacheEntryWithLatest() => SessionCacheEntry(
     'title': '文件改动审查',
     'control': const {'phase': 'completed'},
     'latestFileChanges': _latestHeader(),
+    if (contextWindow != null)
+      'usage': {'contextWindow': contextWindow},
   },
   savedAt: DateTime.now().millisecondsSinceEpoch,
   byteSize: 1024,
@@ -312,8 +327,8 @@ class _App extends AppState {
   final List<String?> createFirstTexts = [];
   final List<({String sessionId, String text, List<Map<String, dynamic>>? attachments})>
   sentPayloads = [];
-  final List<({String newText, String? workspaceMode})> editCalls = [];
-  Future<dynamic> Function(String newText, String? workspaceMode)?
+  final List<({String newText, String? workspaceMode, String? replacementKind})> editCalls = [];
+  Future<dynamic> Function(String newText, String? workspaceMode, String? replacementKind)?
   editHandler;
 
   int get uploadCalls => _conv.uploadCalls;
@@ -389,9 +404,10 @@ class _App extends AppState {
     Map<String, dynamic> target,
     String newText, {
     String? workspaceMode,
+    String? replacementKind,
   }) async {
-    editCalls.add((newText: newText, workspaceMode: workspaceMode));
-    if (editHandler != null) return editHandler!(newText, workspaceMode);
+    editCalls.add((newText: newText, workspaceMode: workspaceMode, replacementKind: replacementKind));
+    if (editHandler != null) return editHandler!(newText, workspaceMode, replacementKind);
     return {
       'status': 'accepted',
       'result': {
@@ -564,7 +580,7 @@ void main() {
   ) async {
     await setSize(tester);
     final app = await setUpRewindConfirm(tester);
-    app.editHandler = (newText, mode) async => {
+    app.editHandler = (newText, mode, replacementKind) async => {
       'status': 'accepted',
       'result': {
         'type': 'editUserQuery',
@@ -616,7 +632,7 @@ void main() {
       shot: true,
       brightness: Brightness.dark,
     );
-    app.editHandler = (newText, mode) async =>
+    app.editHandler = (newText, mode, replacementKind) async =>
         throw TimeoutException('editUserQuery timed out');
 
     await tester.tap(find.byKey(const ValueKey('edit-rewind-confirm-ok')));
@@ -634,7 +650,7 @@ void main() {
   testWidgets('带文件回退的编辑响应帧丢失：同样按「结果未知」提示核对', (tester) async {
     await setSize(tester);
     final app = await setUpRewindConfirm(tester);
-    app.editHandler = (newText, mode) async =>
+    app.editHandler = (newText, mode, replacementKind) async =>
         throw StateError('response frame lost (relay seq gap)');
 
     await tester.tap(find.byKey(const ValueKey('edit-rewind-confirm-ok')));
@@ -654,7 +670,7 @@ void main() {
   ) async {
     await setSize(tester);
     final app = await setUpRewindConfirm(tester);
-    app.editHandler = (newText, mode) async {
+    app.editHandler = (newText, mode, replacementKind) async {
       if (mode == 'rewind') {
         return {
           'status': 'accepted',
@@ -753,6 +769,72 @@ void main() {
       findsOneWidget,
       reason: '订阅快照到达前（缓存预渲）入口不得闪没',
     );
+  });
+
+  testWidgets('缓存预渲期点上下文胶囊：详情卡与胶囊同源，不退成 0/0', (
+    tester,
+  ) async {
+    await setSize(tester);
+    final app = _App()
+      ..seedOnOpen = false
+      ..cacheEntry = _cacheEntryWithLatest(
+        contextWindow: const {
+          'usedTokens': 259000,
+          'maxTokens': 500000,
+          'breakdown': [
+            {'source': 'messages', 'chars': 100},
+          ],
+        },
+      );
+    await tester.pumpWidget(_host(app, 's1', title: '文件改动审查'));
+    await _pump(tester, 12);
+
+    expect(find.text('52%'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('context-usage-entry')));
+    await _pump(tester, 8);
+
+    expect(
+      find.textContaining('52%'),
+      findsNWidgets(2),
+      reason: '胶囊与详情卡必须同读缓存 52%，不能一个 52%、一个 0%',
+    );
+    expect(find.text('消息'), findsOneWidget, reason: '缓存 breakdown 同步入卡');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('开关用量详情卡保留胶囊行 ScrollPosition 与横滑偏移', (tester) async {
+    await setSize(tester);
+    tester.view.physicalSize = const Size(320, 806);
+    final app = _App()..seedOnOpen = false;
+    await tester.pumpWidget(_host(app, 's1', title: '文件改动审查'));
+    app.sub.state.applyFrame(_snapshotWithLatest(), onGap: () {});
+    await _pump(tester, 12);
+
+    final scroll = find.byKey(const ValueKey('status-capsules-scroll'));
+    final scrollable = find.descendant(
+      of: scroll,
+      matching: find.byType(Scrollable),
+    );
+    final before = tester.state<ScrollableState>(scrollable);
+    await tester.drag(scroll, const Offset(-120, 0));
+    await tester.pump();
+    expect(before.position.maxScrollExtent, greaterThan(0));
+    expect(before.position.pixels, greaterThan(0));
+    final offset = before.position.pixels;
+
+    await tester.tap(find.byKey(const ValueKey('status-dot')));
+    await _pump(tester, 8);
+    final opened = tester.state<ScrollableState>(scrollable);
+    expect(opened, same(before), reason: '详情卡 Builder 不得顶替胶囊 Builder');
+    expect(opened.position, same(before.position));
+    expect(opened.position.pixels, moreOrLessEquals(offset));
+
+    await tester.tap(find.byKey(const ValueKey('status-dot')));
+    await _pump(tester, 8);
+    final closed = tester.state<ScrollableState>(scrollable);
+    expect(closed, same(before));
+    expect(closed.position.pixels, moreOrLessEquals(offset));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('缓存预渲期点开「最新一轮文件改动」：弹层跟随缓存不落空态，快照到达后切到实时态', (

@@ -10,7 +10,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import 'channel_client.dart';
-import '../core/payload_guard.dart' show intOf;
+import '../core/payload_guard.dart' show intOf, intOrZero, mapOf;
 import 'protocol_drift.dart';
 import 'id.dart';
 import 'companion_client.dart';
@@ -1079,14 +1079,18 @@ class ConversationTransport {
   /// 编辑用户消息并重发（4.1.2 `workspaceMode?: 'preserve'|'rewind'`）：
   /// 默认或 `'preserve'` 保持旧载荷不下发 `workspaceMode`（兼容旧桌面）；
   /// 仅 `'rewind'` 时下发，由服务端先做文件回退预检。
+  /// [replacementKind] 为官方 4.1.x 起的新客户端显式类型；调用方按新文本
+  /// 解析后传入，缺省保持旧客户端兼容语义（不得自行猜类型）。
   Future<dynamic> editUserQuery(
     String sessionId,
     Map<String, dynamic> target,
     String newText, {
     String? workspaceMode,
+    String? replacementKind,
   }) => sendCommand(sessionId, 'editUserQuery', {
     'target': target,
     'newText': newText,
+    'replacementKind': ?replacementKind,
     if (workspaceMode == 'rewind') 'workspaceMode': 'rewind',
   });
 
@@ -1657,6 +1661,73 @@ class ConversationTransport {
     ], timeout: const Duration(seconds: 8));
     if (res is! List) return const [];
     return res.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+  }
+}
+
+/// Agent 文件预览卡的 Host 文件服务。频道连接本身绑定当前会话的
+/// local/remote Host；这些官方方法只接收 path，不另造 workspaceIdentity 参数。
+extension ConversationHostFilePreview on ConversationTransport {
+  Future<List<Map<String, dynamic>>> hostCheckFilesExist(
+    List<String> paths,
+  ) async {
+    if (paths.isEmpty) return const [];
+    if (paths.length > 15) throw ArgumentError.value(paths.length, 'paths');
+    final res = await _channels.call(Channels.file, 'checkFilesExist', [
+      {'paths': paths},
+    ], timeout: const Duration(seconds: 15));
+    if (res is! List) throw const FormatException('file.checkFilesExist');
+    return res
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>?> hostFileStat(String path) async {
+    final res = await _channels.call(Channels.file, 'stat', [
+      {'path': path},
+    ], timeout: const Duration(seconds: 15));
+    if (res == null) return null;
+    if (res is! Map) throw const FormatException('file.stat');
+    return Map<String, dynamic>.from(res);
+  }
+
+  Future<Uint8List> hostFileReadRange(
+    String path, {
+    required int offset,
+    required int length,
+  }) async {
+    if (offset < 0 || length <= 0 || length > 1024 * 1024) {
+      throw ArgumentError('invalid file range');
+    }
+    final res = await _channels.call(Channels.file, 'readFileRange', [
+      {'path': path, 'offset': offset, 'length': length},
+    ], timeout: const Duration(seconds: 30));
+    if (res is Uint8List) return res;
+    if (res is List) {
+      try {
+        return Uint8List.fromList(res.cast<int>());
+      } on Object {
+        throw const FormatException('file.readFileRange bytes');
+      }
+    }
+    throw const FormatException('file.readFileRange bytes');
+  }
+
+  Future<Uint8List> hostFileLegacyPreview(String path, int maxBytes) async {
+    final res = await _channels.call(Channels.file, 'readMediaPreview', [
+      {'path': path, 'maxBytes': maxBytes},
+    ], timeout: const Duration(seconds: 30));
+    if (res is! Map || res['dataBase64'] is! String) {
+      throw const FormatException('file.readMediaPreview');
+    }
+    return base64Decode(res['dataBase64'] as String);
+  }
+
+  Future<String?> hostHomePath() async {
+    final res = await _channels.call(Channels.system, 'info', []);
+    if (res is! Map) return null;
+    final home = '${res['homedir'] ?? ''}'.trim();
+    return home.isEmpty ? null : home;
   }
 }
 
@@ -4118,7 +4189,7 @@ class ConversationState extends ChangeNotifier {
     if (historyExhausted || rows.isEmpty) return false;
     final first = firstRowId;
     if (first == null) return true;
-    // payload 守卫（fullsweep-1108 #4 余漏）：String rowId 形态漂移
+    // payload 守卫：String rowId 形态漂移
     // 不得击穿 build 期读取——intOf 与 chatItemKey 同源。
     final oldest = intOf(rows.first['rowId']);
     if (oldest == null) return true;
@@ -4199,6 +4270,32 @@ class ConversationState extends ChangeNotifier {
 
   Map<String, dynamic>? get plan =>
       (snapshot?['plan'] as Map?)?.cast<String, dynamic>();
+
+  Map<String, dynamic>? get activitySummaryDismissed =>
+      mapOf(snapshot?['activitySummaryDismissed']);
+
+  Map<String, dynamic>? get activityAvatarDismissed =>
+      mapOf(snapshot?['activityAvatarDismissed']);
+
+  /// null=完整历史数量未知；旧桌面缺字段时由投影用已观察成功兜底。
+  int? get completedActivityCount => intOf(snapshot?['completedActivityCount']);
+
+  /// 已结束的子代理列表（完整历史目录仍由 sessionSubagents 游标查询）。
+  List<Map<String, dynamic>> get subagentsEndedList {
+    final subs = snapshot?['subagents'];
+    if (subs is! Map) return const [];
+    final ended = subs['ended'];
+    if (ended is! List) return const [];
+    return ended
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  int get endedSubagentTotal {
+    final subs = snapshot?['subagents'];
+    return subs is Map ? intOrZero(subs['endedTotal']) : 0;
+  }
 
   /// （4.1.2 `latestFileChanges?: TurnHeader | null`）：快照与
   /// `state.updated` 顶层投影无损保留（含 files/additions/deletions/state/

@@ -10,13 +10,10 @@ import '../core/theme.dart';
 import '../state/app_state_scope.dart';
 import 'share_flow.dart' show shareBytesAsFile;
 
-/// 生成文件预览·网页档（file-preview-1，2026-10-29 用户拍板「只做 html
-/// 的部分」）：官方协议无任意文件字节读取通道（zcode-protocol-v4
-/// V4_METHODS 全量核实；官方 web 远程同样抑制 html 预览卡，见
-/// assistantPreviewCards.ts:311「Web 远控没有本地端口转发或 HTML 运行
-/// 环境」）。唯一原生可达路径：**新建 html 文件的全文随 fileChanges 到
-/// 达**（新文件 diff=全量行）——本地 WebView 渲染，零提示词零额度。
-/// 图片/PDF 档经用户拍板不做（取回变通消耗额度，留待官方通道）。
+/// 生成文件预览·网页档：Web Remote 抑制 HTML 卡片，因此新建 HTML 仍从
+/// fileChanges 的新增行重建全文。此边界不等于 Host 没有文件字节通道：
+/// 官方另有 file.stat/readFileRange，Agent PDF 对话卡由
+/// assistant_pdf_preview_cards.dart 消费；用户附件则继续使用 attachmentRead。
 
 // ------------------------------------------------------------ 纯函数
 

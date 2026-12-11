@@ -2,27 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zcode_pocket/core/l10n.dart';
+import 'package:zcode_pocket/core/conversation_status_projection.dart';
 import 'package:zcode_pocket/core/theme.dart';
 import 'package:zcode_pocket/state/app_state.dart';
 import 'package:zcode_pocket/state/app_state_scope.dart';
 import 'package:zcode_pocket/transport/conversation.dart';
+import 'package:zcode_pocket/ui/conversation_composer.dart';
 import 'package:zcode_pocket/ui/conversation_composer_meta.dart';
 
-/// 信息条（进度条｜数字｜压缩入口｜模式药丸｜计划标记）排布规则回归：
-/// 固定件先量本体 → 模式药丸按本体宽度优先占位 → 进度条吃剩余 →
-/// 真放不下药丸才让出文字（省略号）。
-///
-/// 2026-12-05 人工走查发现：旧排布在英文界面把模式药丸与进度条按弹性
-/// 对半分，「Ask before changes」被腰斩成「Ask before …」（320dp+1.3 倍
-/// 字号实锤；375dp 带压缩入口的常规英文界面同样截断）；且无用量数据时
-/// 数字紧贴药丸边框。
-
-Finder _pill() => find.byKey(const ValueKey('mode-switch'));
+/// 输入侧胶囊状态区：Goal／Todo／文件／Activity／上下文同排，空间不足整行横滑。
+Finder _context() => find.byKey(const ValueKey('context-usage-entry'));
+Finder _file() => find.byKey(const ValueKey('latest-file-changes-entry'));
+Finder _mode() => find.byKey(const ValueKey('mode-switch'));
 Finder _plan() => find.byKey(const ValueKey('plan-marker'));
-Finder _progress() => find.byType(LinearProgressIndicator);
-Finder _compact() => find.byKey(const ValueKey('compact-entry'));
-Finder _pillLabel() =>
-    find.descendant(of: _pill(), matching: find.byType(RichText));
+Finder _scroll() => find.byKey(const ValueKey('status-capsules-scroll'));
 
 ConversationState _usageState() => ConversationState()
   ..snapshot = {
@@ -31,17 +24,80 @@ ConversationState _usageState() => ConversationState()
     },
   };
 
+GoalStatusProjection _goal() => const GoalStatusProjection(
+  title: '完整状态区',
+  objective: '完成状态区',
+  status: 'active',
+  iteration: 1,
+  elapsedSeconds: 3,
+  isLive: false,
+  iterations: [],
+);
+
+TodoStatusProjection _todo() => const TodoStatusProjection(
+  items: [
+    TodoItemProjection(id: '1', content: '实现', status: 'inProgress'),
+    TodoItemProjection(id: '2', content: '验收', status: 'pending'),
+  ],
+  completedCount: 0,
+  totalCount: 2,
+  phase: TodoPhase.running,
+);
+
+ActivityStatusProjection _activity() => const ActivityStatusProjection(
+  runningItems: [
+    ActivityItemProjection(
+      id: 'work-1',
+      kind: ActivityItemKind.bash,
+      title: '后台任务',
+      status: 'running',
+      result: ActivityResult.running,
+    ),
+  ],
+  endedItems: [],
+  completedCount: 0,
+  failedCount: 0,
+  stoppedCount: 0,
+  hasCompletedResult: false,
+  hasFinishedResult: false,
+  hasHistoryEntry: false,
+  showSubagentDirectory: false,
+  showWorkflowDirectory: false,
+);
+
 Future<void> _pump(
   WidgetTester tester, {
-  required double width,
+  double width = 375,
   double scale = 1,
   ConversationState? state,
-  bool plan = false,
+  ConversationFileChangesStatus? fileChanges,
+  GoalStatusProjection? goal,
+  TodoStatusProjection? todo,
+  ActivityStatusProjection? activity,
+  bool english = false,
+  bool inColumn = false,
+  VoidCallback? onContextTap,
+  VoidCallback? onFileChangesTap,
+  VoidCallback? onGoalTap,
+  VoidCallback? onTodoTap,
+  VoidCallback? onActivityTap,
 }) async {
-  tester.view.physicalSize = Size(width * 3, 3000);
-  tester.view.devicePixelRatio = 3;
+  tester.view.physicalSize = Size(width, 700);
+  tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final hasUsage = state != null;
+  L10n.setTestLocale(english ? 'en-US' : 'zh-CN');
+  final infoRow = InfoRow(
+    state: state ?? ConversationState(),
+    fileChanges: fileChanges,
+    goal: goal,
+    todo: todo,
+    activity: activity,
+    onContextTap: onContextTap,
+    onFileChangesTap: onFileChangesTap,
+    onGoalTap: onGoalTap,
+    onTodoTap: onTodoTap,
+    onActivityTap: onActivityTap,
+  );
   await tester.pumpWidget(
     AppStateScope(
       app: AppState(),
@@ -50,15 +106,10 @@ Future<void> _pump(
         home: Scaffold(
           body: MediaQuery(
             data: MediaQueryData(
-              size: Size(width, 1000),
+              size: Size(width, 700),
               textScaler: TextScaler.linear(scale),
             ),
-            child: InfoRow(
-              state: hasUsage ? state : ConversationState(),
-              sessionId: hasUsage ? 's-info-row' : null,
-              modeLabel: '变更前确认',
-              planEnabled: plan,
-            ),
+            child: inColumn ? Column(children: [infoRow]) : infoRow,
           ),
         ),
       ),
@@ -66,113 +117,202 @@ Future<void> _pump(
   );
 }
 
-/// 药丸文字是否被省略号截断。
-bool _truncated(WidgetTester tester) => tester
-    .renderObject<RenderParagraph>(_pillLabel().first)
-    .didExceedMaxLines;
-
 void main() {
   tearDown(L10n.resetForTest);
 
-  group('信息条：模式药丸优先于进度条', () {
-    testWidgets('英文：放得下就显示完整标签，进度条吃剩余', (tester) async {
-      L10n.setTestLocale('en-US');
-      // 先在极宽屏下量出药丸本体宽度与数字宽度。
-      await _pump(tester, width: 1200, state: _usageState());
-      expect(find.text('Ask before changes'), findsOneWidget);
-      expect(_truncated(tester), isFalse);
-      final pillWidth = tester.getSize(_pill()).width;
-      final counterWidth = tester.getSize(find.text('5.0k/200k')).width;
+  testWidgets('上下文容量从长进度条改为胶囊，点按打开既有详情入口', (tester) async {
+    var taps = 0;
+    await _pump(tester, state: _usageState(), onContextTap: () => taps++);
 
-      // 行内固定开销：左右边距 24 + 两段间距 12 + 压缩入口 26（压缩入口
-      // 紧随数字，不留间距）。
-      // 留给「进度条+药丸」的宽度取药丸本体的 1.2 倍——新排布放得下
-      // （余 0.2 倍给进度条）；旧排布对半分只有 0.6 倍，必然截断。
-      final width = pillWidth * 1.2 + counterWidth + 24 + 12 + 26;
-      await _pump(tester, width: width, state: _usageState());
+    expect(_context(), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('上下文'), findsOneWidget);
+    expect(find.text('3%'), findsOneWidget);
+    expect(_mode(), findsNothing, reason: '权限与计划已移入 InputBar');
+    expect(find.byKey(const ValueKey('compact-entry')), findsNothing);
+    expect(tester.getSize(_context()).height, 32);
+    await tester.tap(_context());
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
+  });
 
-      expect(_truncated(tester), isFalse, reason: '放得下时标签完整');
-      expect(
-        tester.getSize(_pill()).width,
-        moreOrLessEquals(pillWidth, epsilon: 0.5),
-      );
-      expect(
-        tester.getSize(_progress()).width,
-        moreOrLessEquals(pillWidth * 0.2, epsilon: 0.5),
-        reason: '进度条只吃剩余，不再与药丸对半分',
-      );
-      expect(tester.takeException(), isNull);
-    });
+  testWidgets('真实 Column 父级下胶囊行仍从 12dp 左缘开始，不随内容宽度居中', (
+    tester,
+  ) async {
+    await _pump(tester, state: _usageState(), inColumn: true);
+    expect(tester.getRect(_scroll()).left, 12);
+    expect(tester.getRect(_scroll()).width, 375 - 24);
+    expect(tester.getRect(_context()).left, 12);
+    expect(tester.takeException(), isNull);
+  });
 
-    testWidgets('英文 320dp+1.3 倍字号：真放不下时药丸让出文字、不溢出',
-        (tester) async {
-      L10n.setTestLocale('en-US');
-      await _pump(tester, width: 320, scale: 1.3, state: _usageState());
+  testWidgets('上下文高占用时百分比读数与标签同为 warning 色', (tester) async {
+    final state = ConversationState()
+      ..snapshot = {
+        'usage': {
+          'contextWindow': {'usedTokens': 460000, 'maxTokens': 500000},
+        },
+      };
+    await _pump(tester, state: state);
+    expect(find.text('92%'), findsOneWidget);
+    final warning = tester.element(_context()).colors.warning;
+    final paragraph = tester.renderObject<RenderParagraph>(find.text('92%'));
+    expect(paragraph.text.style?.color, warning);
+  });
 
-      expect(tester.takeException(), isNull);
-      final pillRect = tester.getRect(_pill());
-      final compactRect = tester.getRect(_compact());
-      // 药丸顶到右边距、紧随压缩入口之后；进度条归零。
-      expect(pillRect.right, moreOrLessEquals(320 - 12, epsilon: 0.5));
-      expect(pillRect.left, moreOrLessEquals(compactRect.right + 6, epsilon: 0.5));
-      expect(tester.getSize(_progress()).width, 0);
-      // 文字让位后图标仍在（截断的是标签，不是整颗药丸）。
-      expect(pillRect.width, greaterThanOrEqualTo(36));
-    });
+  testWidgets('无 contextWindow：胶囊保留但显示未知，不再伪造 0/1000k', (
+    tester,
+  ) async {
+    await _pump(tester);
+    expect(_context(), findsOneWidget);
+    expect(find.text('--'), findsOneWidget);
+    expect(find.text('0/1000k'), findsNothing);
+    expect(_file(), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
-    testWidgets('中文有用量态：排布与改动前逐像素一致', (tester) async {
-      L10n.setTestLocale('zh-CN');
-      await _pump(tester, width: 375, state: _usageState());
+  testWidgets('文件改动并入同一状态行：增删数与 discontinuous 均保留', (
+    tester,
+  ) async {
+    var taps = 0;
+    await _pump(
+      tester,
+      state: _usageState(),
+      fileChanges: (
+        files: 2,
+        additions: 14,
+        deletions: 3,
+        reverted: false,
+        discontinuous: true,
+      ),
+      onFileChangesTap: () => taps++,
+    );
 
-      final progressRect = tester.getRect(_progress());
-      final counterRect = tester.getRect(find.text('5.0k/200k'));
-      final compactRect = tester.getRect(_compact());
-      final pillRect = tester.getRect(_pill());
+    expect(find.descendant(of: find.byType(InfoRow), matching: _file()), findsOneWidget);
+    expect(find.text('+14'), findsOneWidget);
+    expect(find.text('-3'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('latest-file-changes-discontinuous')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(_file());
+    await tester.tap(_file());
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
+  });
 
-      // 进度条｜6｜数字｜压缩入口（紧随，图标盒自带留白）｜6｜药丸。
-      expect(progressRect.left, 12);
-      expect(
-        progressRect.right,
-        moreOrLessEquals(counterRect.left - 6, epsilon: 0.5),
-      );
-      expect(
-        compactRect.left,
-        moreOrLessEquals(counterRect.right, epsilon: 0.5),
-      );
-      expect(
-        pillRect.left,
-        moreOrLessEquals(compactRect.right + 6, epsilon: 0.5),
-      );
-      expect(pillRect.right, moreOrLessEquals(375 - 12, epsilon: 0.5));
-      expect(find.text('变更前确认'), findsOneWidget);
-      expect(_truncated(tester), isFalse);
-      expect(tester.takeException(), isNull);
-    });
+  testWidgets('已撤销状态仍在文件胶囊内，并保留增删数', (tester) async {
+    await _pump(
+      tester,
+      fileChanges: (
+        files: 1,
+        additions: 5,
+        deletions: 2,
+        reverted: true,
+        discontinuous: false,
+      ),
+    );
+    expect(find.byKey(const ValueKey('latest-file-changes-reverted')), findsOneWidget);
+    expect(find.text('已撤销'), findsOneWidget);
+    expect(find.text('+5'), findsOneWidget);
+    expect(find.text('-2'), findsOneWidget);
+  });
 
-    testWidgets('中文无用量数据：数字与药丸之间留间距（此前紧贴）', (tester) async {
-      L10n.setTestLocale('zh-CN');
-      await _pump(tester, width: 375);
+  testWidgets('英文 320（系统 1.3 倍字、chrome 固定字号）：完整胶囊横向可达', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      width: 320,
+      scale: 1.3,
+      state: _usageState(),
+      english: true,
+      goal: _goal(),
+      todo: _todo(),
+      activity: _activity(),
+      fileChanges: (
+        files: 2,
+        additions: 14,
+        deletions: 3,
+        reverted: false,
+        discontinuous: false,
+      ),
+    );
 
-      final counterRect = tester.getRect(find.text('0/1000k'));
-      final pillRect = tester.getRect(_pill());
-      expect(
-        pillRect.left - counterRect.right,
-        moreOrLessEquals(6, epsilon: 0.5),
-      );
-      expect(_truncated(tester), isFalse);
-      expect(tester.takeException(), isNull);
-    });
+    expect(find.text('Context'), findsOneWidget);
+    final fileTooltip = tester.widget<Tooltip>(
+      find.ancestor(of: _file(), matching: find.byType(Tooltip)),
+    );
+    expect(fileTooltip.message, '2 files changed');
+    expect(find.byKey(const ValueKey('goal-capsule')), findsOneWidget);
+    expect(find.byKey(const ValueKey('todo-capsule')), findsOneWidget);
+    expect(find.byKey(const ValueKey('activity-capsule')), findsOneWidget);
+    expect(_mode(), findsNothing);
 
-    testWidgets('计划标记开启：药丸优先占位后计划标记仍完整可见', (tester) async {
-      L10n.setTestLocale('zh-CN');
-      await _pump(tester, width: 320, scale: 1.3, state: _usageState(), plan: true);
+    final scrollable = find.descendant(
+      of: _scroll(),
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(scrollable).position;
+    expect(position.maxScrollExtent, greaterThan(0));
+    await tester.drag(_scroll(), const Offset(-160, 0));
+    await tester.pump();
+    expect(position.pixels, greaterThan(0), reason: '用户真实横滑必须能带动胶囊行');
+    Future<void> expectFullyVisible(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      final rect = tester.getRect(finder);
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(320));
+    }
 
-      expect(tester.takeException(), isNull);
-      final pillRect = tester.getRect(_pill());
-      final planRect = tester.getRect(_plan());
-      expect(planRect.left, moreOrLessEquals(pillRect.right + 6, epsilon: 0.5));
-      expect(planRect.right, moreOrLessEquals(320 - 12, epsilon: 0.5));
-      expect(_truncated(tester), isFalse, reason: '中文短标签在窄屏仍完整');
-    });
+    await expectFullyVisible(_file());
+    await expectFullyVisible(find.byKey(const ValueKey('activity-capsule')));
+    await expectFullyVisible(_context());
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('模式图标位于加号旁并保留计划角标，点击打开同一模式入口', (
+    tester,
+  ) async {
+    var taps = 0;
+    final controller = TextEditingController();
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: InputBar(
+            controller: controller,
+            focusNode: focusNode,
+            running: false,
+            sending: false,
+            onSend: () {},
+            onStop: () {},
+            onAdd: () {},
+            modeLabel: '完全访问',
+            modeIcon: Icons.gpp_maybe_outlined,
+            modePending: true,
+            planEnabled: true,
+            onModeTap: () => taps++,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('add-trigger')), findsOneWidget);
+    expect(_mode(), findsOneWidget);
+    expect(_plan(), findsOneWidget);
+    expect(
+      tester.getRect(_mode()).left,
+      moreOrLessEquals(
+        tester.getRect(find.byKey(const ValueKey('add-trigger'))).right,
+      ),
+    );
+    await tester.tap(_mode());
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
   });
 }

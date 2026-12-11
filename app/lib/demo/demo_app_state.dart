@@ -537,11 +537,13 @@ class DemoAppState extends AppState {
     Map<String, dynamic> target,
     String newText, {
     String? workspaceMode,
+    String? replacementKind,
   }) => _conv.editUserQuery(
     sessionId,
     target,
     newText,
     workspaceMode: workspaceMode,
+    replacementKind: replacementKind,
   );
 
   @override

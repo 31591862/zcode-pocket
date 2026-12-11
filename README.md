@@ -83,19 +83,23 @@ https://github.com/user-attachments/assets/4e81ba59-6d69-4316-a5fc-67955c261c47
   be removed promptly
 - Conversations: streaming output, tool-call display, approvals, subagent
   list & drill-down, context compaction, in-conversation full-text search,
-  notification deep links
+  notification deep links; PDFs referenced in an assistant reply appear as
+  file cards that preview in-app (≤16MB)
 - Projects / branches: workspace project tree, branch picker for new chats
 - Input: persistent drafts (isolated per computer/account/workspace/
-  conversation), offline send queue, attachments, screenshot annotation,
-  voice input (system recognizer; device-dependent — see "Voice input")
+  conversation), offline send queue, attachments (up to 10 per message;
+  image, text and PDF attachments preview in-app — the text/PDF preview is
+  verified on desktop 4.2.0), screenshot annotation, voice input (system
+  recognizer; device-dependent — see "Voice input")
 - Workflows: run catalog, artifact viewing (text/HTML preview; images and
   PDFs in-app after "Collect artifacts"), starting saved workflows from the
   task home
 - Usage: subscription usage, heatmap (total / per-model), daily and
-  per-model breakdowns and trends; a home-screen usage quick sheet across
-  accounts, with optional external plan quota queries (Kimi Coding,
-  OpenCode Go, GLM Coding Plan, Xiaomi MiMo Token Plan, Ollama Cloud,
-  Command Code) using your own API keys
+  per-model breakdowns and trends, credits-pack balance (needs desktop 4.2.0
+  and the official service enabling it for the account); a home-screen
+  usage quick sheet across accounts, with optional external plan quota
+  queries (Kimi Coding, OpenCode Go, GLM Coding Plan, Xiaomi MiMo Token
+  Plan, Ollama Cloud, Command Code) using your own API keys
 - Model pickers: grouped by provider / plan, with a "vision" badge on
   models that accept image input
 - Appearance: light/dark themes, Chinese/English UI, foldable-unfolded and
@@ -152,9 +156,9 @@ likewise kept out of iCloud backup) — see [iOS](#ios).
 at progress on your phone now and then, the official web remote is enough.
 The scenario this app is really for is narrow but real: **you are away from
 the desk, an agent is running a long task, and it needs a human decision.**
-The app also does not remove the protocol's own limits — no built-in preview
-for image/PDF attachments in conversations, one terminal per desktop,
-off-peak tasks not editable from the phone — see
+The app also does not remove the protocol's own limits — one terminal per
+desktop, off-peak tasks not editable from the phone, video and Office
+attachments not previewable on the phone — see
 [Known limitations](#known-limitations).
 
 ## Requirements
@@ -171,6 +175,7 @@ desktop **3.16+**):
 
 | Desktop version | Status |
 |---|---|
+| 4.2.0 | Assessed against official sources and the installer package: zero breaking changes; since 1.1.1 the app supports 4.2.0's text/PDF attachment preview, credits-pack balance and subagent naming rules; verified on device |
 | 4.1.2 | Assessed against the official installer package: zero breaking changes, no adaptation needed; verified on device |
 | 4.0.0 | Assessed against official sources and the installer package: zero breaking changes, no adaptation needed; verified on device |
 | 3.19.1 | Assessed against the official installer package: zero breaking changes, no adaptation needed; verified on device |
@@ -236,7 +241,8 @@ works but is still being polished.
    link also works.
 6. **Attachments** can be picked from the Files app; "Photos" in the plus
    sheet picks from your photo library (HEIC photos are converted to JPEG
-   before sending).
+   before sending). Image, text and PDF attachments preview in-app here
+   too; PDF pages are rendered by the system PDFKit framework.
 7. **Local network**: the first time the LAN fallback channel is used, iOS
    asks for "Local Network" permission.
 8. **Shortcuts**: long-pressing the home-screen icon still offers the two
@@ -268,8 +274,10 @@ works but is still being polished.
 
 The iOS build has been sideloaded and used on a physical iPhone, but it has
 **not gone through systematic acceptance across devices and scenarios**, so
-coverage is limited. Bug reports are welcome — please include your iOS
-version, device model, and the signing tool you used.
+coverage is limited. PDF preview has only been build- and launch-verified;
+how real PDF pages render on an iPhone has not been verified on a physical
+device. Bug reports are welcome — please include your iOS version, device
+model, and the signing tool you used.
 
 ## Installation
 
@@ -297,11 +305,14 @@ You don't have to trust the APKs — you can verify them:
    announced in a release). Verify with:
 
    ```bash
-   apksigner verify --print-certs app-arm64-v8a-release.apk
+   apksigner verify --print-certs zcode-pocket-<version>-arm64-v8a.apk
    ```
 
-2. **Checksums**. Recent releases (v1.0.2 onward) list the SHA-256 of every
-   APK in their CHANGELOG.md "Checksums" section. Verify with
+2. **Checksums**. Recent releases (v1.0.2 onward) ship a `SHA256SUMS`
+   file listing the SHA-256 of every asset (APKs and the iOS IPA);
+   digests of earlier versions are also kept in the CHANGELOG.md
+   "Checksums" sections. Put the file next to your download and run
+   `sha256sum -c SHA256SUMS`, or compare a single file with
    `sha256sum <apk>`.
 
 3. **Provenance**. Each release is built from this repository at the release
@@ -439,11 +450,15 @@ status and workaround.
   foldables unfolded (≥600dp) follow system rotation (dual-pane layout:
   task list + conversation); the large-tablet layout is still being
   polished.
-- Conversation-generated files have no direct byte channel (protocol
-  boundary): newly created HTML/plain-text files (Markdown/CSV/JSON/code)
+- Conversation-generated files have no general byte channel (protocol
+  boundary): a PDF referenced in an assistant reply previews in-app
+  directly (≤16MB, read in chunks from the current computer only when you
+  tap it); newly created HTML/plain-text files (Markdown/CSV/JSON/code)
   preview and share locally; after the one-tap "Collect artifacts" command
   publishes them as workflow artifacts, images and PDFs (≤16MB) preview
-  in-app and share, and other binaries can be downloaded.
+  in-app and share, and other binaries can be downloaded. Video and Office
+  attachments cannot be previewed on the phone and point you to the
+  desktop instead.
 - QR pairing is routed per device: most Android devices get a live camera
   preview by default and return from pairing without a screen rebuild; a
   few affected ROMs stay on the defensive static-viewfinder + rebuild path,

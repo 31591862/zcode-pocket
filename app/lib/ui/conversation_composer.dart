@@ -131,6 +131,14 @@ class InputBar extends StatelessWidget {
   /// V2 审美优化：上下文用量仪表（进度条并入输入卡顶部内边，评审
   final VoidCallback? onAdd;
 
+  /// 当前权限模式与计划状态；入口位于加号右侧，点击打开原模式弹层。
+  final String modeLabel;
+  final IconData? modeIcon;
+  final Color? modeIconColor;
+  final bool modePending;
+  final bool planEnabled;
+  final VoidCallback? onModeTap;
+
   /// 待发送附件 chips 行（阶段 3 第三段；空附件传 null 不占位）。
   final Widget? attachmentsBar;
 
@@ -165,6 +173,12 @@ class InputBar extends StatelessWidget {
     this.selectionPending = false,
     this.onSelectionTap,
     this.onAdd,
+    this.modeLabel = '',
+    this.modeIcon,
+    this.modeIconColor,
+    this.modePending = false,
+    this.planEnabled = false,
+    this.onModeTap,
     this.attachmentsBar,
     this.hasAttachments = false,
     this.onVoice,
@@ -275,6 +289,15 @@ class InputBar extends StatelessWidget {
                           tooltip: tr('添加（上下文/能力/技能）'),
                         ),
                       ),
+                      if (onModeTap != null)
+                        InputModeTrigger(
+                          label: modeLabel,
+                          icon: modeIcon,
+                          iconColor: modeIconColor,
+                          pending: modePending,
+                          planEnabled: planEnabled,
+                          onTap: onModeTap!,
+                        ),
                       // 2026-10-23 用户反馈三轮：绿圈+模型药丸+发送键
                       // 整组靠右贴齐（「＋」独占左端）。弹性空白全部落在
                       // ＋与右组之间——Spacer+Flexible 各分一半会把绿圈
@@ -523,10 +546,99 @@ class InputBar extends StatelessWidget {
 /// 缓存命中率 + 剩余额度三卡（entitlement 快照，开卡时拉一次）。
 /// 数据全部来自 snapshot.usage（零 RPC）+ 可选 entitlement。
 
+class InputModeTrigger extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final Color? iconColor;
+  final bool pending;
+  final bool planEnabled;
+  final VoidCallback onTap;
+
+  const InputModeTrigger({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.iconColor,
+    required this.pending,
+    required this.planEnabled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tooltip =
+        '${tr('当前模式：')}${tr(label)}'
+        '${planEnabled ? tr(' · 计划已开启') : ''}'
+        '${tr(' · 点按切换')}';
+    return SizedBox(
+      width: 36,
+      height: 36,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: IconButton(
+          key: const ValueKey('mode-switch'),
+          padding: EdgeInsets.zero,
+          tooltip: tooltip,
+          onPressed: onTap,
+          icon: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Center(
+                child: Icon(
+                  icon ?? Icons.shield_outlined,
+                  size: 20,
+                  color: iconColor ?? context.colors.foreground,
+                ),
+              ),
+              if (planEnabled)
+                Positioned(
+                  right: -1,
+                  bottom: -1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: context.colors.inputSurface,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(1),
+                      child: Icon(
+                        Icons.lightbulb_outline,
+                        key: const ValueKey('plan-marker'),
+                        size: 11,
+                        color: context.colors.brandAccent,
+                      ),
+                    ),
+                  ),
+                ),
+              if (pending)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: context.colors.interactionAskForeground,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class ToolbarPill extends StatelessWidget {
   final IconData? icon;
   final Color? iconColor;
   final String label;
+
+  /// 系统文案默认可本地化；Goal 标题等用户内容必须显式传 false 保持原文。
+  final bool translate;
 
   /// 品牌小 logo 资产路径（Paseo 参考 2026-10-23：模型药丸行首品牌标，
   /// 单色跟随文字色；null=无 logo 不占位）。
@@ -542,12 +654,18 @@ class ToolbarPill extends StatelessWidget {
   /// text-warning 药丸视觉，null=默认前景色）。
   final Color? labelColor;
 
+  /// 次级读数色；上下文高占用时与主标签一起进入 warning，默认仍用次级灰。
+  final Color? subLabelColor;
+
   /// Paseo 观感二轮（2026-10-23）：透明底小触发器形态（模型药丸用，
   /// 对齐 Paseo 手机端 28 高透明 pill，model-sheet.tsx:264-293）。
   final bool plain;
 
   /// 最小高（默认 32；plain 触发器传 28）。
   final double minHeight;
+
+  /// 状态胶囊的尾部内容（如文件 diff 的彩色增删数）；常规工具药丸不使用。
+  final Widget? trailing;
   final VoidCallback? onTap;
 
   const ToolbarPill({
@@ -555,14 +673,17 @@ class ToolbarPill extends StatelessWidget {
     this.icon,
     this.iconColor,
     required this.label,
+    this.translate = true,
     this.brandAsset,
     this.subLabel,
     this.chevron = false,
     this.pending = false,
     this.outlined = false,
     this.labelColor,
+    this.subLabelColor,
     this.plain = false,
     this.minHeight = 32,
+    this.trailing,
     this.onTap,
   });
 
@@ -609,6 +730,7 @@ class ToolbarPill extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
+                    translate: translate,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     // ③：chrome 药丸不随系统字体缩放（大字号机型下
@@ -635,7 +757,7 @@ class ToolbarPill extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: context.colors.foregroundSubtle,
+                      color: subLabelColor ?? context.colors.foregroundSubtle,
                     ),
                   ),
                 ),
@@ -650,6 +772,10 @@ class ToolbarPill extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                 ),
+              ],
+              if (trailing != null) ...[
+                const SizedBox(width: 5),
+                trailing!,
               ],
               if (chevron) ...[
                 const SizedBox(width: 2),

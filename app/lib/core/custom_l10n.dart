@@ -419,6 +419,21 @@ const _customEn = <String, String>{
   // 拼接形态拆开），单独注册两条组成文案。
   '未打开工作区': 'No workspace is open',
   '文件变更': 'File changes',
+  '上下文': 'Context',
+  '活跃中': 'Active',
+  '活动历史': 'Activity history',
+  '活动详情': 'Activity details',
+  '计划清单': 'Plan items',
+  '当前没有计划': 'No active plan',
+  '补充指示或调整方向…': 'Add instructions or adjust direction…',
+  '待办': 'Pending',
+  '未达成': 'Not satisfied',
+  '子智能体目录': 'Subagent directory',
+  '工作流目录': 'Workflow directory',
+  '工作流任务': 'Workflow task',
+  '当前模式：': 'Mode: ',
+  ' · 计划已开启': ' · Plan on',
+  ' · 点按切换': ' · Tap to change',
   '本回合没有文件变更': 'No file changes in this turn',
   '后台与通知保障': 'Background and notification reliability',
   '部分手机的省电机制会在后台清理应用——代码全部正确，通知仍可能收不到。开启「审批提醒」前，请把下面几步一次配好（全程只需配置一次）。': 'Battery management on some devices can kill background apps. Even if the code is correct, notifications may still be missed. Before enabling approval reminders, complete these steps once.',
@@ -643,7 +658,7 @@ const _customEn = <String, String>{
   '免费': 'Free',
   '更早': 'Earlier',
   '其他': 'Other',
-  '团队套餐': 'Team plan',
+  '团队套餐': 'Team Plan',
   '保存失败：任务不存在或没有可更新的字段': 'Save failed: task not found or nothing to update',
   '请选择每周的运行日': 'Pick the weekdays to run',
   '提示词不能为空': 'Prompt cannot be empty',
@@ -662,7 +677,7 @@ const _customEn = <String, String>{
   '调度': 'Schedule',
   '提示词': 'Prompt',
   '编辑定时任务': 'Edit scheduled task',
-  // 验收②③④批：宽屏新建任务行 / visualize 卡片、子代理行内覆盖 chips
+  // 宽屏新建任务行 / visualize 卡片 / 子代理行内覆盖 chips
   '新建任务': 'New task',
   '可视化': 'Visualization',
   '思考·继承': 'Thinking · inherit',
@@ -728,6 +743,21 @@ const _customEn = <String, String>{
       'PDF is too large (over 16 MB). Tap the share button to save and open it',
   '无法预览加密 PDF': 'Encrypted PDF cannot be previewed',
   '无法预览 PDF': 'Cannot preview PDF',
+  '文档 · PDF': 'Document · PDF',
+  '点按预览': 'Tap to preview',
+  '当前未连接电脑，无法预览 PDF':
+      'Not connected to a computer. Cannot preview the PDF.',
+  '当前设备不支持应用内 PDF 预览，请在电脑端查看':
+      'In-app PDF preview is unavailable on this device. View it on your computer.',
+  '该 PDF 已不存在或无法读取':
+      'This PDF no longer exists or cannot be read.',
+  'PDF 在读取期间发生变化，请重试':
+      'The PDF changed while being read. Try again.',
+  '无法预览 PDF：文件为空或格式无效':
+      'Cannot preview the PDF: the file is empty or invalid.',
+  'PDF 路径无效或不受支持': 'The PDF path is invalid or unsupported.',
+  'PDF 读取失败，请重试或在电脑端查看':
+      'Failed to read the PDF. Try again or view it on your computer.',
   '该 PDF 已加密，暂不支持应用内预览，可点右上角分享打开':
       'This PDF is password-protected and cannot be previewed in-app. Tap share in the top right to open it',
   'PDF 预览失败，可点右上角分享保存到手机打开':
@@ -742,6 +772,7 @@ const _customEn = <String, String>{
   '没有匹配结果：多个词需同时出现在同一条消息':
       'No matches: all words must appear in the same message',
   '正在加载更早消息…': 'Loading earlier messages…',
+  '正在同步最新消息…（当前显示本地缓存）': 'Syncing latest messages… (showing cached content)',
   '历史加载失败，点按重试': 'Earlier messages failed to load. Tap to retry',
   '源文件已失效，请重新选择': 'Source file unavailable. Select it again',
   '源文件已失效\n请重新选择': 'Source unavailable\nSelect again',
@@ -850,7 +881,6 @@ const _customEn = <String, String>{
   '连接状态 · 上下文 ': 'Connection · Context ',
   ' · 点按看用量': ' · Tap for usage',
   '上下文来源（上次）': 'Context sources (last)',
-  '🎁 可重置额度': '🎁 Resettable quota',
   '重置5小时额度': 'Reset 5-hour quota',
   '（桌面需访问账号服务获取用量，网络不佳时会超时）': '(Usage requires the desktop account service and may time out on slow networks)',
   '5小时额度': '5-hour quota',
@@ -871,7 +901,41 @@ const _customEn = <String, String>{
   '重置成功': 'Reset successful',
   '重置失败，请重试': 'Reset failed. Try again',
   '重置会立即清空对应窗口的已用额度；每次消耗 1 次重置机会。': 'Reset immediately clears usage for that window; each reset consumes one reset credit.',
-  // ── 任务管理优化批（#13 时间桶渐进披露 / #22 批量操作）──
+  // 重置额度：失败原因、到期提示与会话页用量卡的确认文案
+  '重置请求超时，请检查网络后重试': 'The reset request timed out. Check your network and try again',
+  '操作太频繁，请稍后再试': 'Too many requests. Try again later',
+  '重置请求编号无效，请重试': 'Invalid reset request ID. Try again',
+  '电脑端未登录编程套餐账号，请先在电脑端登录后重试':
+      'The desktop app is not signed in to a Coding Plan account. Sign in on the desktop first, then try again',
+  '电脑端没有可用的编程套餐账号': 'No Coding Plan account is available on the desktop',
+  '服务端拒绝了本次重置，请下拉刷新额度后重试；仍失败请在电脑端确认套餐登录状态':
+      'The server rejected this reset. Pull to refresh your quota and try again; if it still fails, check the plan sign-in on the desktop',
+  '当前账号没有可重置的编程套餐，请到电脑端确认套餐状态':
+      'This account has no Coding Plan to reset. Check the plan status on the desktop',
+  '登录已失效，请在电脑端重新登录后重试':
+      'Your session has expired. Sign in again on the desktop and retry',
+  '重置机会已过期，已更新额度状态': 'This reset credit has expired. Quota status updated',
+  '重置机会已过期，当前没有可用的重置机会':
+      'This reset credit has expired. No reset credits are available right now',
+  // 核销前对账把请求拦下时的原因
+  '上一次重置还在处理中，请稍候': 'The previous reset is still in progress. Please wait',
+  '暂时无法确认上一次重置的结果，请稍后重试':
+      'Unable to confirm the result of the previous reset. Try again later',
+  '上一次重置已生效，无需重复操作':
+      'The previous reset already went through. No need to repeat it',
+  '重置机会已用完或已过期，已更新额度状态':
+      'The reset credits are used up or expired. Quota status updated',
+  '已重置，额度刷新中': 'Reset done. Refreshing quota',
+  '重置额度？': 'Reset quota?',
+  '将核销一次重置机会，把 5 小时窗口额度恢复满额。':
+      'This uses one reset credit to restore the 5-hour quota in full.',
+  '重置中…': 'Resetting…',
+  // 用量页确认框：标题整句翻译，说明句里的窗口名先译再拼。
+  '本周额度': 'weekly quota',
+  '5 小时额度': '5-hour quota',
+  '重置本周额度？': 'Reset weekly quota?',
+  '重置 5 小时额度？': 'Reset 5-hour quota?',
+  // ── 任务主页：时间桶渐进披露 / 批量操作 ──
   '取消': 'Cancel',
   '归档': 'Archive',
   '标已读': 'Mark as read',
@@ -908,7 +972,7 @@ const _customEn = <String, String>{
   // C/D：任务主页。
   '以前': 'Earlier',
 
-  // ── （51 路审查 l10n 大扫除，2026-11-04）──
+  // ── 全应用文案本地化 ──
   // 各路报告双表 0 命中的漏网串补齐；分组注释标报告来源。
   // 任务主页/任务中心/归档。
   '凭据已失效（桌面可能刷新了二维码）':
@@ -1074,8 +1138,8 @@ const _customEn = <String, String>{
   '等待桌面端上线': 'Waiting for the desktop to come online',
   '连接失败，正在重试': 'Connection failed — retrying',
   // 重置礼包弹层行副标题的零机会兜底。
-  '0 次': '0 credits',
-  // 批 E（2026-11-04 拍板项）新增文案。
+  '0 次': 'No reset credits',
+  // 闲时执行与后台工作面板新增文案。
   '总用量': 'Total',
   '按模型': 'By model',
   '色=当日用量最高模型': 'Color = top model of the day',
@@ -1083,7 +1147,7 @@ const _customEn = <String, String>{
   '定位': 'Jump',
   '该消息在更早的历史中，请上滑加载':
       'That message is in earlier history — scroll up to load more',
-  // multi-account-ux-1 批1（2026-11-04 拍板）：账号关联可见性。
+  // 账号关联可见性。
   '重命名账号': 'Rename account',
   '如「公司订阅」「个人号」（仅本机保存）':
       'e.g. "Work subscription", "Personal" (saved on this device only)',
@@ -1091,7 +1155,7 @@ const _customEn = <String, String>{
   '账号已删除': 'Account deleted',
   '已删除账号': 'Deleted',
   '当前账号': 'Current account',
-  // multi-account-ux-1 批4：多电脑任务聚合。
+  // 多电脑任务聚合。
   '首页显示其他电脑任务': "Show other computers' tasks on home",
   '来自本地缓存快照（可能过期，会标注缓存时间）；不额外连接电脑': 'From local cache snapshots (may be stale; cached time shown). No extra connections',
   '缓存快照': 'Cached snapshot',
@@ -1102,15 +1166,25 @@ const _customEn = <String, String>{
   // usage 异常人话三条（此前 EN 走 '加载失败：X' 混排）。
   '网络连接不可用，请检查网络': 'Network unavailable. Check your connection',
   '数据为空，请稍后重试': 'No data yet. Try again later',
-  // multi-account-ux-1 批2（2026-11-04 拍板）：添加账号语义收敛。
+  // 添加账号语义收敛。
   '账号已添加，当前账号未变': 'Account added. Current account unchanged.',
   '改绑这台电脑的账号？': 'Change the account bound to this computer?',
   '改绑': 'Change',
   '该电脑当前绑定「': 'This computer is bound to “',
   '」，将改为「': '” and will change to “',
   '」。改绑后旧账号在此电脑上的连接会失效，需要用旧账号时可再改绑回来。': '”. The old account’s connection on this computer will stop working. You can switch back later.',
-  // fullsweep-1108（14 路对抗审查后全修批）：各修复面新增文案。
+  // 全面审查后各修复面新增文案。
   '该电脑已在另一台设备上打开': 'This computer is already open on another device',
+  '电脑端窗口里没有打开这个工作区：请在电脑上点开它，或切换到其他工作区':
+      'This workspace isn\'t open in the desktop window. Open it on your computer, or switch to another workspace.',
+  '打开工作区超时：电脑未及时响应，请确认电脑端 ZCode 正在运行后重试':
+      'Opening the workspace timed out: the computer did not respond in time. Make sure ZCode is running on the computer, then try again.',
+  '打开工作区失败：桌面端运行时未就绪，稍后会自动重试':
+      'Failed to open the workspace: the desktop runtime is not ready yet. It will retry automatically.',
+  '打开工作区失败：桌面端拒绝了打开请求，请稍后重试或切换工作区':
+      'Failed to open the workspace: the desktop rejected the request. Try again later or switch to another workspace.',
+  '打开工作区失败：连接异常，请重试':
+      'Failed to open the workspace: connection problem. Try again.',
   '打开工作区超时，请稍后重试': 'Opening the workspace timed out. Please try again later.',
   '发送结果未知，稍后会自动重试': 'Send result unknown; it will retry automatically',
   '当前档不可用，已按默认档显示': "This level isn't available; showing the default",
@@ -1138,7 +1212,7 @@ const _customEn = <String, String>{
   '继续连接': 'Continue connecting',
   '提交中…': 'Submitting…',
   '已到': 'Due now',
-  // fullsweep-1108：V1 配对非官方域确认（拆段渲染，两段各成键）。
+  // V1 配对非官方域确认（拆段渲染，两段各成键）。
   '该链接的服务器不是官方 zcode.z.ai（当前：': 'This link points to a server other than the official zcode.z.ai (current: ',
   '）。仅当你明确知道该服务器可信时才继续；连接后消息与凭据会发往该服务器。':
       '). Continue only if you know this server is trustworthy; '
@@ -1166,7 +1240,7 @@ const _customEn = <String, String>{
       'Image too large (over 16 MB); preview is not supported yet',
   '该产物没有可读的内容': 'This artifact has no readable content',
   '图片解码失败：该格式不受支持': 'Image decoding failed: this format is not supported',
-  // 工作流运行控制（workflow-control-1 批C）。
+  // 工作流运行控制。
   '配置': 'Configure',
   '已发起恢复，新事件稍后出现在时间线': 'Resume requested; new events will appear shortly',
   '配置运行': 'Configure run',
@@ -1346,6 +1420,28 @@ const _customEn = <String, String>{
   '修复与细节': 'Fixes and polish',
   '只带附件不输文字也能直接发送（输入栏右侧自动切换为发送按钮）；子智能体列表翻页与刷新不再丢条目，管理页修复误显示开关、菜单缺失与整页转圈；修复特定时序下会话状态回退、带附件新建任务失败后没有去留提示，以及英文界面的若干细节。':
       'You can now send an attachment with no text (the right side of the input bar switches to Send automatically). Paging and refreshing the subagent list no longer drops entries, and the management page no longer shows stray switches, missing menus, or a full-page spinner. Also fixed a conversation state rollback in certain timings, a missing follow-up prompt when creating a task with an attachment fails, and several English UI details.',
+  '完整输入侧状态区、Agent PDF 预览与桌面 4.2.0 适配':
+      'Full composer status area, Agent PDF preview, and desktop 4.2.0 support',
+  '完整输入侧状态区': 'Full composer status area',
+  'Goal、Todo、Activity、文件改动与上下文合并为同一行胶囊：目标可暂停/恢复，计划与活动可下钻，上下文保留详情与压缩入口。权限模式移到输入框 + 号旁，以图标和角标展示；窄屏可横滑，不再堆长进度条和整行文件卡。':
+      'Goal, Todo, Activity, file changes, and context now share one row of capsules: pause or resume goals, drill into plans and activities, and keep context details and compaction one tap away. Permission mode moves next to the + button as an icon with badges. The row scrolls on narrow screens instead of stacking a long progress bar and a full-width file card.',
+  '普通对话 Agent PDF 预览': 'Agent PDF preview in normal chats',
+  'Agent 在普通回复中生成或引用 PDF 时，正文文件名和下方文件卡都可直接点开预览，不再显示原始引用标记，也不走 Workflow 或下载。支持相对路径、~/、中文与空格；文件缺失、变化、超限或损坏都有明确提示。':
+      'When an agent creates or references a PDF in a normal reply, both the filename in the message and the card below open the preview directly—no raw citation markers, workflow, or download. Relative paths, ~/, Chinese names, and spaces are supported, with clear errors for missing, changed, oversized, or damaged files.',
+  '文本与 PDF 附件预览': 'Text and PDF attachment preview',
+  'Markdown、JSON、代码、日志等文本附件可滚动阅读、选择复制和分享；PDF 附件在应用内逐页预览、缩放、翻页和分享。文本超过 512KiB、PDF 超过 16MB 不整包读取；Android 使用系统渲染器，iOS 新增 PDFKit。':
+      'Markdown, JSON, code, logs, and other text attachments can be scrolled, selected, copied, and shared. PDF attachments open in the app with page turning, zoom, and sharing. Text over 512KiB and PDFs over 16MB are not read in full; Android uses the system renderer and iOS adds PDFKit.',
+  '加油包与额度提醒（桌面 4.2.0）': 'Credit packs and quota alerts (desktop 4.2.0)',
+  '用量页与速览显示加油包余量、包数和到期时间；会话页区分额度偏低、耗尽与自动使用加油包。额度名称统一为官方口径，补团队套餐卡与 Start Plan 今日余额；百分比保留一位小数，重置时间显示到几点几分。':
+      'Usage and the quick sheet show credit-pack balance, count, and expiry. Conversations distinguish low quota, exhaustion, and automatic credit-pack use. Quota labels now match the official wording, with team-plan cards and Start Plan daily balance; percentages keep one decimal and reset times include hours and minutes.',
+  '工作区与账号连接修复': 'Workspace and account connection fixes',
+  '桌面标签页开着但未激活时，手机改为带项目意图让桌面现场打开，不再反复重发并重新加载；无法自动打开时降慢档重试并说明原因。切当前账号、电脑未开、无可接电脑与电脑端已换账号等场景都有明确反馈。':
+      'When a desktop tab is open but inactive, the phone now asks the desktop to open that project instead of repeatedly retrying and reloading. If it cannot be opened automatically, retries slow down and explain why. Switching accounts, an offline computer, no available computer, or a different desktop account now all have clear feedback.',
+  '桌面 4.2.0 适配': 'Desktop 4.2.0 support',
+  '单次消息附件上限提高到 10 个；编辑重发不再误触发压缩或改错 Goal；子智能体非法名称就地提示，与内置名称重名时保存前拦截，不再只显示英文错误。':
+      'Up to 10 attachments per message; editing and resending no longer triggers compaction or changes the wrong Goal; invalid subagent names are flagged inline, and built-in name collisions are blocked before saving instead of returning only an English error.',
+  '重置额度修复请求编号、超时核对、防连点与申领冷却；额度缺值、团队账号缓存、多账号首载与 Start Plan 显示问题一并修复。Agent PDF 还处理了畸形引用、中文 %20 路径、旧桌面边界与校验等待期闪烁。':
+      'Quota reset now uses correct request IDs, verifies timeouts, blocks double taps, and cools down claims. Also fixed missing quota values, team-account caching, multi-account first load, and Start Plan display. Agent PDF handles malformed citations, Chinese %20 paths, legacy desktop limits, and flicker during validation.',
   '读取官方订阅额度失败，可点右上角重试':
       'Failed to load official quota. Tap refresh above to retry.',
   '当前账号暂无官方套餐额度数据': 'No official coding plan quota for this account',
@@ -1462,8 +1558,26 @@ const _customEn = <String, String>{
   '切换到这台电脑': 'Switch to this computer',
   '查看该账号在线设备': 'View online computers for this account',
   '扫码 / 链接添加电脑': 'Scan / paste link to add computer',
-  '已切换当前账号（该账号下暂无电脑）':
-      'Switched current account (no computers under this account yet)',
+  '切换当前账号失败，请重试': 'Could not switch account. Please try again.',
+  '设为当前并连接「': 'Set current & connect to "',
+  '已切换到「': 'Switched to "',
+  '」，正在连接…': '", connecting…',
+  '设备清单没取到，未切换账号':
+      "Couldn't load devices. Account not switched.",
+  '该账号下暂无可连接的电脑，请先添加':
+      'No computer to connect under this account yet. Add one first.',
+  '该账号下的电脑凭据已失效，请重新扫码':
+      "This account's computer credentials have expired — please rescan",
+  '已切换当前账号，电脑上线后会自动连接':
+      "Account switched. It'll connect automatically once the computer is online.",
+  '当前没有已连接的电脑，请重新连接后重试':
+      'No computer is connected. Reconnect, then try again.',
+  '当前未连接电脑，操作未执行': 'No computer is connected. No action was taken.',
+  '，切回后再设为当前': ', switch it back, then try again.',
+  '」「': '" / "',
+  '额度获取失败，稍后自动重试': 'Could not load plan usage. Retrying automatically later.',
+  '当前账号未加入团队套餐（可切回个人套餐查看）。':
+      'This account is not on a Team Plan (switch to Individual Plan to view).',
   '当前已在线': 'Currently online',
   '正在连接「': 'Connecting to "',
   '正在重新连接「': 'Reconnecting to "',
@@ -1648,6 +1762,43 @@ const _customEn = <String, String>{
     'Result unknown: could not confirm whether the edit took effect — please check the conversation and files',
   // 带附件的新建发送在建出任务后失败/取消：空任务仍在
   '新任务已创建，可重试或删除': 'The new task was created — retry or delete it',
+  // 子智能体编辑器的名称规则（三条文案取官方桌面 4.2.0 原文）
+  '只能用英文字母、数字和连字符（-），3–50 个字符':
+    'English letters, digits, and hyphens (-) only, 3–50 characters',
+  '不支持中文、空格、下划线等字符，只能用英文字母、数字和连字符（-）':
+    'Only English letters, digits, and hyphens (-) are allowed; no spaces, underscores, or other characters',
+  '长度必须在 3 到 50 个字符之间': 'Length must be between 3 and 50',
+  // 会话附件预览（文本类与 PDF，对齐桌面端 4.2.0 的预览范围）
+  '该附件类型不支持预览（仅图片、文本与 PDF）':
+    'Preview is not supported for this attachment type (images, text, and PDF only)',
+  '视频与 Office 文件暂不支持预览，可在电脑端查看':
+    'Video and Office files cannot be previewed here. View them on your computer.',
+  '文本附件超过 512KiB，暂不支持应用内预览，可在电脑端查看':
+    'Text attachments over 512 KiB cannot be previewed here. View on your computer.',
+  'PDF 超过 16MB，暂不支持应用内预览，可在电脑端查看':
+    'PDFs over 16 MB cannot be previewed here. View on your computer.',
+  '当前设备暂不支持应用内 PDF 预览，可在电脑端查看':
+    'In-app PDF preview is not available on this device. View on your computer.',
+  '当前电脑端不支持预览此附件，请在电脑端查看':
+    'This desktop version cannot preview this attachment. View it on your computer.',
+  '附件读取失败：': 'Could not read attachment: ',
+  '最多 10 个附件': 'Up to 10 attachments',
+  '附件超过 10 个，请先移除多余附件':
+    'More than 10 attachments. Remove the extra ones first.',
+  // 加油包与会话个人套餐横幅（官方桌面 4.2.0 原文对位）
+  '加油包': 'Credits packs',
+  '购买加油包请到电脑端 ZCode': 'Buy credits packs in ZCode on your computer',
+  '套餐额度已耗尽。': 'Plan quota exhausted.',
+  '套餐额度已耗尽，可加购、升级或等待重置。':
+    'Plan quota exhausted. Add credits, upgrade, or wait for a reset.',
+  '套餐额度已耗尽，自动使用加油包，优先使用即将到期的。':
+    'Plan quota exhausted. Packs are used automatically, earliest expiry first.',
+  // 编辑重发的 Goal 命令阻断（官方桌面 4.2.0 原文对位）
+  '请在 /goal 后输入目标内容。': 'Enter a goal after /goal.',
+  '此处不支持该 Goal 命令，请使用 /goal <目标> 或 /goal resume。':
+    'This Goal command is not supported here. Use /goal <objective> or /goal resume.',
+  'Goal 无法在 Plan 模式下使用，请切换模式。':
+    'Goal is unavailable in Plan mode. Switch modes to continue.',
 };
 
 final _customPatterns = <_L10nPattern>[
@@ -1671,7 +1822,7 @@ final _customPatterns = <_L10nPattern>[
     '· Artifact {n} (referenced by another session)',
     {'n': 1},
   ),
-  // multi-account-ux-1 批4：其他电脑聚合区。
+  // 其他电脑聚合区。
   _L10nPattern(RegExp(r'^其他电脑（(\d+)）$'), 'Other computers ({count})', {
     'count': 1,
   }),
@@ -1679,8 +1830,36 @@ final _customPatterns = <_L10nPattern>[
 
   // 早前批次：领取成功 snackbar（权益名顿号拼接）。
   _L10nPattern(RegExp(r'^已领取：([\s\S]+)$'), 'Claimed: {names}', {'names': 1}),
+  // 个人套餐额度横幅：百分比插入位置与官方一致。
+  _L10nPattern(
+    RegExp(r'^套餐额度剩余 (\d+)%.$'),
+    'Plan quota: {percent}% left.',
+    {'percent': 1},
+  ),
+  _L10nPattern(
+    RegExp(r'^套餐额度剩余 (\d+)%，耗尽后自动使用加油包。$'),
+    'Plan quota: {percent}% left. Packs are used automatically when exhausted.',
+    {'percent': 1},
+  ),
+  _L10nPattern(
+    RegExp(r'^剩余 ([\d.]+)% · (\d+) 包$'),
+    '{percent}% left · {count} packs',
+    {'percent': 1, 'count': 2},
+  ),
+  _L10nPattern(RegExp(r'^(\d+) 包$'), '{count} packs', {'count': 1}),
+  _L10nPattern(
+    RegExp(r'^最近到期 ([\s\S]+)$'),
+    'Earliest expiry: {time}',
+    {'time': 1},
+  ),
+  // 子智能体编辑器：保留名提示（带上用户输入的名字）。
+  _L10nPattern(
+    RegExp(r'^名称「([\s\S]+)」是内置子智能体的名称，请换一个$'),
+    '"{name}" is a built-in subagent name. Choose a different name.',
+    {'name': 1},
+  ),
 
-  // multi-account-ux-1 批1：账号管理副标题（拼接串，count=1 单数）。
+  // 账号管理副标题（拼接串，count=1 单数）。
   _L10nPattern(
     RegExp(r'^([\s\S]+) · 1 台电脑 · 连接中$'),
     '{account} · 1 computer · Connected',
@@ -1700,7 +1879,7 @@ final _customPatterns = <_L10nPattern>[
     {'account': 1, 'count': 2},
   ),
 
-  // multi-account-ux-1 批1：设备列表「以 {账号} 拉取」chip。
+  // 设备列表「以 {账号} 拉取」chip。
   _L10nPattern(RegExp(r'^以 ([\s\S]+) 拉取$'), 'Fetch with {account}', {
     'account': 1,
   }),
@@ -1774,7 +1953,7 @@ final _customPatterns = <_L10nPattern>[
   _L10nPattern(RegExp(r'^重置([\s\S]+)？$'), 'Reset {type}?', {'type': 1}),
   _L10nPattern(
     RegExp(r'^将消耗 1 次重置机会，立即重置([\s\S]+)的已用额度。$'),
-    'This consumes 1 reset credit and immediately resets used quota for {type}.',
+    'This uses 1 reset credit to restore the {type} in full.',
     {'type': 1},
   ),
   _L10nPattern(RegExp(r'^等 (\d+) 项$'), '{count} items', {'count': 1}),
@@ -1878,7 +2057,7 @@ final _customPatterns = <_L10nPattern>[
     'Could not return to the start of this turn: {error}',
     {'error': 1},
   ),
-  // ── 任务管理优化批（#13/#22）：多选操作栏与批量结果提示 ──
+  // ── 任务主页：多选操作栏与批量结果提示 ──
   _L10nPattern(RegExp(r'^已选 (\d+) 个$'), 'Selected {n}', {'n': 1}),
   _L10nPattern(RegExp(r'^删除选中的 (\d+) 个任务？$'), 'Delete {n} selected tasks?', {
     'n': 1,
@@ -2123,8 +2302,13 @@ final _customPatterns = <_L10nPattern>[
     {'count': 1, 'time': 2},
   ),
   _L10nPattern(
+    RegExp(r'^1 次 · 最快 ([\s\S]+)后过期$'),
+    '1 reset credit · expires in {time}',
+    {'time': 1},
+  ),
+  _L10nPattern(
     RegExp(r'^(\d+) 次 · 最快 ([\s\S]+)后过期$'),
-    '{count} credit(s) · earliest expires in {time}',
+    '{count} reset credits · first one expires in {time}',
     {'count': 1, 'time': 2},
   ),
   // 文件卡回滚族。
@@ -2169,7 +2353,7 @@ final _customPatterns = <_L10nPattern>[
     '“{title}” — {count} task(s) running in total',
     {'title': 1, 'count': 2},
   ),
-  // fullsweep-1108：工作流事件翻页 / Hook 审核 / 后台工作面板等组合串。
+  // 工作流事件翻页 / Hook 审核 / 后台工作面板等组合串。
   _L10nPattern(RegExp(r'^加载更多失败：([\s\S]+)$'), 'Load more failed: {detail}', {
     'detail': 1,
   }),
@@ -2226,7 +2410,7 @@ final _customPatterns = <_L10nPattern>[
     '{event} · foreground · timeout {n}s',
     {'event': 1, 'n': 2},
   ),
-  // workflow-control-1 批C：fault 人话带诊断/异常后缀的拼接形态。
+  // 工作流运行控制：fault 人话带诊断/异常后缀的拼接形态。
   _L10nPattern(
     RegExp(r'^脚本编译失败：([\s\S]+)$'),
     'Script compilation failed: {msg}',
@@ -2353,6 +2537,11 @@ final _customPatterns = <_L10nPattern>[
   _L10nPattern(
     RegExp(r'^停止失败：([\s\S]+)$'),
     'Stop failed: {error}',
+    {'error': 1},
+  ),
+  _L10nPattern(
+    RegExp(r'^同步失败：([\s\S]+)（当前显示本地缓存，点按重试）$'),
+    'Sync failed: {error} (showing cached content; tap to retry)',
     {'error': 1},
   ),
   _L10nPattern(

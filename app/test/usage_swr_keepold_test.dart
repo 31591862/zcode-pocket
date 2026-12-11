@@ -10,6 +10,7 @@ import 'package:zcode_pocket/transport/channel_client.dart';
 import 'package:zcode_pocket/transport/companion_client.dart';
 import 'package:zcode_pocket/transport/conversation.dart';
 import 'package:zcode_pocket/transport/rpc_frame_transport.dart';
+import 'package:zcode_pocket/ui/coding_plan_reset.dart';
 import 'package:zcode_pocket/ui/usage_page.dart';
 
 /// （2026-10-29 批次）：个人套餐强刷失败保留旧图。
@@ -114,6 +115,16 @@ class _H15UsageApp extends AppState {
 }
 
 void main() {
+  // 申领节流与核销轨迹是进程级的（跨页面实例保持）：用例之间清干净。
+  setUp(() {
+    ResetOpportunityGate.debugClear();
+    ResetUseLedger.debugClear();
+  });
+  tearDown(() {
+    ResetOpportunityGate.debugClear();
+    ResetUseLedger.debugClear();
+  });
+
   Future<_ScriptedChannel> pumpPage(
     WidgetTester tester, {
     bool cpHealthy = true,
@@ -321,6 +332,11 @@ void main() {
   testWidgets('重置确认框在飞不可点屏障关；成功只收自己的层（N1/N2/N3 P1）', (
     tester,
   ) async {
+    // 确认框的连点防护按真实时钟计时，本用例不测它——关掉以保证确定性。
+    resetConfirmGuardWindow = Duration.zero;
+    addTearDown(
+      () => resetConfirmGuardWindow = const Duration(milliseconds: 500),
+    );
     final channel = await pumpPushedPage(tester);
     channel.resetStatus = {
       'availableFiveHourResets': [
