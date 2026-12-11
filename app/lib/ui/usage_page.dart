@@ -5,21 +5,22 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../core/l10n.dart';
 import '../core/localized_text.dart';
+import '../core/official_account_quota.dart' show extractStartPlanWindows;
 import '../core/payload_guard.dart';
 import '../core/theme.dart';
 import '../core/usage_format.dart';
+import '../core/coding_plan_credits.dart';
 import '../core/usage_timezone.dart';
 import '../state/app_state.dart';
 import '../state/app_state_scope.dart';
-import 'conversation_page.dart' show inferEntPlanKind;
+import 'top_notice.dart';
+import 'conversation_page.dart' show inferEntFamily, inferEntPlanKind;
 import '../transport/channel_client.dart';
 import '../transport/companion_client.dart';
 import 'coding_plan_reset.dart';
-import 'settings_style.dart';
 import 'usage_charts.dart';
-import 'top_notice.dart';
 
-/// 用量数据短缓存（2026-10-26 真机验收④）：此前 cp/app 缓存按档**永久**
+/// 用量数据短缓存：此前 cp/app 缓存按档**永久**
 /// 命中（进页拉一次后不再更新，除非手动下拉）——用户体感"统计不是实时的"。
 /// 改为带 TTL 的 SWR 缓存 + 页面停留期周期性非强制刷新；纯类供单测。
 class UsageSnapshotCache<T> {
@@ -59,26 +60,19 @@ class UsageSnapshotCache<T> {
 ///
 /// 展示口径：quota percentage=已使用占比，剩余=100-已用（官方
 /// codingPlanQuotaPresentation.getQuotaRemainingPercentage）。
-/// 生效时刻文案：今天/明天 HH:mm，其余 X月X日 HH:mm。
-String _effectiveTimeLabel(DateTime t) {
-  String two(int v) => v.toString().padLeft(2, '0');
-  final now = DateTime.now();
-  final day0 = DateTime(now.year, now.month, now.day);
-  final dayT = DateTime(t.year, t.month, t.day);
-  final diff = dayT.difference(day0).inDays;
-  final hm = '${two(t.hour)}:${two(t.minute)}';
-  if (diff == 0) return '今天 $hm';
-  if (diff == 1) return '明天 $hm';
-  return '${t.month}月${t.day}日 $hm';
-}
-
 class UsagePage extends StatefulWidget {
   const UsagePage({super.key});
 
   /// 测试缝（同 ConversationPage.debugFabHintForce 的 static 形态）：
   /// 重置礼包徽标秒针是否在走表——退后台必须暂停（电量红线），
   /// 回前台恢复。
+  @visibleForTesting
   static bool debugResetTickerActive = false;
+
+  /// 测试缝：徽标判断机会是否到期用的时钟。秒针按真实时钟到期，而 widget
+  /// 测试的 pump 不推进真实时间——用例据此把「到期」拨出来。
+  @visibleForTesting
+  static DateTime Function()? debugResetNow;
 
   @override
   State<UsagePage> createState() => _UsagePageState();
@@ -100,6 +94,17 @@ class _UsagePageState extends State<UsagePage>
   String _family = 'bigmodel';
   bool _familyFallbackTried = false;
 
+  /// 首载自动种子的组合：`lastModel` 是全局单键、不分账号，种子可能
+  /// 落在别的账号的档位上。种子组合拿不到数据时按候选链回落；全部失败时
+  /// 恢复到这里的最初组合与错误态。
+  String? _seedFamily;
+  String? _seedPlanKind;
+
+  /// 自动种子回落链是否还有效：首载为 true；走完一遍或用户手动点过
+  /// chip 后置 false（防死循环，也防覆盖用户选择）。
+  bool _autoSeedPending = true;
+  bool _manualPlanKindSelection = false;
+
   /// 套餐来源（2026-10-27 用户其他需求④）：个人套餐 / Start Plan。
   /// issue #13（首份外部用户报告）：初始档不再硬编码——首载时从活跃
   /// 会话推导（inferEntPlanKind 同源），纯 Start Plan 账号首进即落对档。
@@ -108,13 +113,10 @@ class _UsagePageState extends State<UsagePage>
 
   /// （2026-10-24 修复批）stale-while-revalidate：已有数据时切档/
   /// 刷新不整页转圈——保留旧值渲染，列表顶部细进度条示刷新中；
-  /// entitlement 成功态短期缓存（60s 内切档复用，只拉档聚合）。
+  /// entitlement 成功态短期缓存（2min 内切档复用，只拉档聚合）。
   bool _cpRefreshing = false;
   DateTime? _entLoadedAt;
-  // 60s 与页面停留期刷新 tick 同频（2026-11-16 用户"百分比不会刷新"）：
-  // 2min 档会让额度卡比图表晚一拍才更新——同 tick 消费者感知割裂；
-  // 页面打开期间每 tick 多一次 entitlement RPC，后台暂停逻辑不变。
-  static const _entCacheTtl = Duration(seconds: 60);
+  static const _entCacheTtl = Duration(minutes: 2);
 
   /// 批①（2026-10-23）：个人套餐范围三档（官方 CodingPlanUsageRange
   /// today/7d/30d——原写死 30d，用户想看今日/近一周被堵死）；按档缓存。
@@ -150,12 +152,12 @@ class _UsagePageState extends State<UsagePage>
 
   // ── 重置额度礼包（2026-10-26 用户："手机端现在是看不见重置的"）──
   /// 桌面 quota-reset 复刻：状态 60s TTL + 单机会倒计时秒针（仅页面
-  /// 打开期间走表）；申领新机会只在开页时问一次（10min 节流对齐官方
-  /// 协调器冷却档——桌面常驻轮询挂机收礼包的形态不搬，电量红线）。
+  /// 打开期间走表）；申领新机会只在开页时问一次，节流在进程级的
+  /// ResetOpportunityGate 里（跨页面保持，官方协调器同口径——桌面常驻
+  /// 轮询挂机收礼包的形态不搬，电量红线）。
   CodingPlanResetStatus? _resetStatus;
   DateTime? _resetLoadedAt;
   static const _resetCacheTtl = Duration(seconds: 60);
-  DateTime? _opportunityAskedAt;
 
   /// 使用中忙态（ValueNotifier：底部弹层与确认框都在别的 route 上，
   /// 页面 setState 不会重建它们——按钮禁用走 notifier 监听）。
@@ -198,8 +200,8 @@ class _UsagePageState extends State<UsagePage>
       _deriveFamily();
       unawaited(_initializeUsagePage());
     }
-    // 验收#18（Bug R）：网络恢复自动重试——错误态下连接回到
-    // online 边沿即重拉两档，不再要求用户退出重进。
+    // 用量页网络恢复重试：网络恢复自动重试——错误态下连接回到
+      // online 边沿即重拉两档，不再要求用户退出重进。
     _armRecoveryWatch();
   }
 
@@ -307,10 +309,15 @@ class _UsagePageState extends State<UsagePage>
       _ent = null;
       _cp = null;
       _cpError = null;
+      // Start Plan 没有图表聚合接口：切档时清掉上一档的图表失败位，
+      // 否则「图表数据获取失败」会跟着新档一起显示（2026-12-12 用户反馈）。
       _cpChartFailed = false;
       _entLoadedAt = null;
       _resetStatus = null;
       _resetLoadedAt = null;
+      // 用户手动选档后不得再自动改档（回落链到此为止）。
+      _manualPlanKindSelection = true;
+      _autoSeedPending = false;
       // 切换套餐来源复位家族回退标记——否则
       // 一次回退后终身置位，换档后应换族重试的场景被拦死成「未开通」。
       _familyFallbackTried = false;
@@ -320,35 +327,120 @@ class _UsagePageState extends State<UsagePage>
 
   /// 从活跃会话的 config.provider 推断家族（zai/bigmodel），无会话时默认
   /// bigmodel；entitlement 不可用时再回退尝试另一家族。
+  /// 当前在用的模型：正在看的会话 → 上次选的模型；都没有返回空串（调用方
+  /// 再扫其余会话）。
+  String _currentModelProvider(AppState app) {
+    final viewing = app.viewingSessionId;
+    if (viewing != null) {
+      final provider =
+          '${app.conversationStates[viewing]?.config?['provider'] ?? ''}';
+      if (provider.isNotEmpty) return provider;
+    }
+    final last = app.uiPrefs.lastModel ?? '';
+    final cut = last.indexOf('/');
+    return cut > 0 ? last.substring(0, cut) : '';
+  }
+
   void _deriveFamily() {
     final app = AppStateScope.of(context);
-    // issue #13：同时推导套餐档（provider 含 start-plan 即 Start Plan
-    /// 账号）——仅首载 seed，用户手动切换后不再覆盖。
+    // 当前在用的模型优先（正在看的会话 → 上次选的模型）。此前不看是哪个
+    // 会话、扫全部取第一个命中：同时有 Z.AI 与 BigModel 会话时会落到
+    // 另一家，团队版也被归成个人版。
+    final current = _currentModelProvider(app);
+    final providers = <String>[
+      for (final state in app.conversationStates.values)
+        '${state.config?['provider'] ?? ''}',
+    ];
+    // issue #13：同时推导套餐档——仅首载 seed，用户手动切换后不再覆盖。
     if (!_planKindSeeded) {
-      final providers = <String>[];
-      for (final state in app.conversationStates.values) {
-        final cfg = state.snapshot?['config'];
-        final provider = cfg is Map ? '${cfg['provider'] ?? ''}' : '';
-        if (provider.isNotEmpty) providers.add(provider);
-      }
-      _planKind = inferEntPlanKind(allProviders: providers);
+      _planKind = inferEntPlanKind(
+        currentProvider: current,
+        allProviders: providers,
+      );
       _planKindSeeded = true;
+      _seedPlanKind = _planKind;
     }
-    for (final state in app.conversationStates.values) {
-      final cfg = state.snapshot?['config'];
-      final provider = cfg is Map ? '${cfg['provider'] ?? ''}' : '';
-      if (provider.contains('zai')) {
-        _family = 'zai';
-        return;
-      }
-      if (provider.contains('bigmodel')) {
-        _family = 'bigmodel';
-        return;
+    _family = inferEntFamily(currentProvider: current, allProviders: providers);
+    _seedFamily ??= _family;
+  }
+
+  /// 拿不到套餐数据的两种「猜错档」原因（自动回落只对这两种）。
+  bool _isMissingPlanReason(String reason) =>
+      reason == 'not_configured' || reason == 'no_plan';
+
+  /// 自动种子探测的候选组合：换另一家族同档 → 各家族的个人档。
+  /// 档位本来就是个人档时只有「另一家族」这一条。
+  List<({String family, String kind})> _seedProbeOrder() {
+    final family0 = _seedFamily ?? _family;
+    final kind0 = _seedPlanKind ?? _planKind;
+    final other = family0 == 'bigmodel' ? 'zai' : 'bigmodel';
+    return [
+      if (kind0 != 'individual-coding-plan') (family: other, kind: kind0),
+      if (kind0 != 'individual-coding-plan')
+        (family: family0, kind: 'individual-coding-plan'),
+      (family: other, kind: 'individual-coding-plan'),
+    ];
+  }
+
+  /// 按 [_seedProbeOrder] 逐个试查，第一个拿到数据的组合胜出。
+  /// 全部失败返回 null（调用方恢复最初 seed 的组合与错误态）。
+  Future<({String family, String kind, Map<String, dynamic> ent})?>
+  _probeSeedCombos(BridgeSession bridge, int gen) async {
+    for (final combo in _seedProbeOrder()) {
+      final ent = await _callEntitlement(
+        bridge,
+        family: combo.family,
+        planKind: combo.kind,
+      );
+      if (!mounted || gen != _planGeneration) return null;
+      final reason = ent == null
+          ? 'no_bridge'
+          : '${ent['unavailableReason'] ?? ''}';
+      debugPrint(
+        '[usage] seed probe family=${combo.family} kind=${combo.kind} '
+        'reason=$reason',
+      );
+      if (ent != null && reason.isEmpty) {
+        return (family: combo.family, kind: combo.kind, ent: ent);
       }
     }
+    return null;
+  }
+
+  /// 团队套餐不可用的官方两句（桌面端 Detail.tsx 与 zh-CN 文案表的
+  /// teamExpired/teamUnavailable）；字段没命中返回 null 走通用文案。
+  String? _teamPlanUnavailableMessage(Map<String, dynamic>? ent) {
+    if (_planKind != 'team-coding-plan' || ent == null) return null;
+    final raw = '${ent['teamPlanUnavailableReason'] ?? ''}'
+        .trim()
+        .toLowerCase();
+    // 取值以官方 usage-stats.ts 为准："expired" | "unassigned"。
+    return switch (raw) {
+      'expired' => tr('团队套餐已过期，请联系团队管理员。'),
+      'unassigned' => tr('团队套餐未分配，请联系团队管理员。'),
+      _ => null,
+    };
   }
 
   String get _providerId => 'account:$_family-$_planKind';
+
+  /// 加油包：仅个人套餐、灰度开启、余额已知时显示；其余一律静默缺席。
+  Map<String, dynamic>? _credits;
+  int _creditsGen = 0;
+
+  Future<void> _loadCredits() async {
+    final gen = ++_creditsGen;
+    final bridge = AppStateScope.of(context).bridge;
+    if (bridge == null) return;
+    final result = await readCodingPlanCredits(
+      bridge,
+      preferredProviderId: _providerId,
+      accountAccess: _accountAccess,
+      entitlement: _ent,
+    );
+    if (!mounted || gen != _creditsGen) return;
+    setState(() => _credits = result);
+  }
 
   Map<String, dynamic> get _accountAccess =>
       codingPlanScope(_family, _planKind)['accountAccess']
@@ -359,7 +451,7 @@ class _UsagePageState extends State<UsagePage>
     // 响应按"新档缓存键"落盘会把 7 天数据写进 30 天桶——代际号+缓存键
     // 在 await 前捕获，过期响应整体丢弃。
     final gen = ++_planGeneration;
-    final cacheKey = _cpCacheKey;
+    var cacheKey = _cpCacheKey;
     final app = AppStateScope.of(context);
     final bridge = app.bridge;
     if (!mounted || bridge == null) {
@@ -372,7 +464,7 @@ class _UsagePageState extends State<UsagePage>
       });
       return;
     }
-    // entitlement 短期缓存命中（成功态且 TTL 内）不重拉——切档
+    // entitlement 短期缓存命中（成功态且 2min 内）不重拉——切档
     // 只取档聚合；force（手动刷新/下拉）绕过。
     final entCached =
         !force &&
@@ -404,25 +496,57 @@ class _UsagePageState extends State<UsagePage>
         // ——回退递归前先查 mounted（递归入口的 AppStateScope.of 会作用于
         // defunct element）。
         if (!mounted) return;
-        if ((reason == 'not_configured' || reason == 'no_plan') &&
-            !_familyFallbackTried) {
-          // 家族猜错（如 zai 账号但活跃会话在 bigmodel provider 上）→ 换族重试一次。
-          _family = _family == 'bigmodel' ? 'zai' : 'bigmodel';
-          _familyFallbackTried = true;
-          debugPrint(
-            '[usage] entitlement unavailable -> fallback family=$_family',
-          );
-          await _loadPlan();
-          return;
+        if (_isMissingPlanReason(reason)) {
+          if (_autoSeedPending && !_manualPlanKindSelection) {
+            // 自动种子猜错账号档位（lastModel 全局单键、不分账号）→
+            // 换另一家族同档，再试各家族的个人档；第一个拿到数据的组合
+            // 胜出。整条链只走一遍。
+            _autoSeedPending = false;
+            final seedEnt = ent;
+            final seedReason = reason;
+            final adopted = await _probeSeedCombos(bridge, gen);
+            if (!mounted) return;
+            if (gen != _planGeneration) return;
+            if (adopted != null) {
+              _family = adopted.family;
+              _planKind = adopted.kind;
+              cacheKey = _cpCacheKey;
+              ent = adopted.ent;
+              reason = '';
+              debugPrint(
+                '[usage] auto seed -> family=$_family kind=$_planKind',
+              );
+            } else {
+              // 全部失败：恢复最初 seed 的组合，展示它原有的错误态。
+              _family = _seedFamily ?? _family;
+              _planKind = _seedPlanKind ?? _planKind;
+              cacheKey = _cpCacheKey;
+              ent = seedEnt;
+              reason = seedReason;
+              debugPrint(
+                '[usage] auto seed exhausted -> seed family=$_family '
+                'kind=$_planKind',
+              );
+            }
+          } else if (!_familyFallbackTried) {
+            // 家族猜错（如 zai 账号但活跃会话在 bigmodel provider 上）→
+            // 换族重试一次（用户手动选档后也保留这一条；档位不动）。
+            _family = _family == 'bigmodel' ? 'zai' : 'bigmodel';
+            _familyFallbackTried = true;
+            debugPrint(
+              '[usage] entitlement unavailable -> fallback family=$_family',
+            );
+            await _loadPlan();
+            return;
+          }
         }
+        if (ent != null) _autoSeedPending = false;
       }
       Map<String, dynamic>? cp;
-      // Start Plan（2026-11-16 用户实证）：getCodingPlanUsageSnapshot 的
-      // monitor 聚合接口不覆盖 start-plan 档——调用必失败。跳过拉取
-      // （省一次注定失败的 RPC）且不置图表失败位：额度卡+订阅行+重置
-      // 礼包就是 Start Plan 的完整面。
-      final chartApplicable = reason.isEmpty && _planKind != 'start-plan';
-      if (chartApplicable) {
+      // Start Plan 的额度是逐桶今日余额，monitor 聚合接口不覆盖该档——
+      // 不发必失败的图表 RPC（2026-12-12 用户反馈：范围三档与「图表数据
+      // 获取失败」不应出现在 Start Plan 页）。
+      if (reason.isEmpty && _planKind != 'start-plan') {
         cp =
             (!force ? _cpCache.get(cacheKey, DateTime.now()) : null) ??
             await _callCodingPlanUsage(bridge, range: _cpRange);
@@ -451,9 +575,8 @@ class _UsagePageState extends State<UsagePage>
           if (cp != null) {
             _cp = cp;
             _cpChartFailed = false;
-          } else if (_cp == null) {
-            // Start Plan 跳过拉取≠失败：不置失败位（不出误导提示）。
-            _cpChartFailed = chartApplicable;
+          } else if (_cp == null && _planKind != 'start-plan') {
+            _cpChartFailed = true;
           }
           _cpError = null;
         } else {
@@ -461,11 +584,14 @@ class _UsagePageState extends State<UsagePage>
           // 仅首载失败出错误页。
           _entLoadedAt = null;
           if (_ent == null) {
-            _cpError = switch (reason) {
-              'not_configured' =>
-                _planKind == 'start-plan'
-                    ? '当前账号未开通 Start Plan（可切回个人套餐查看）。'
-                    : '未找到已连接的编程套餐账号（桌面端登录智谱账号后可查看）。',
+            // 团队档先读快照里的 teamPlanUnavailableReason（官方过期/
+            // 未分配两句），没命中再走下面的 reason 文案。
+            _cpError = _teamPlanUnavailableMessage(ent) ?? switch (reason) {
+              'not_configured' => switch (_planKind) {
+                'start-plan' => '当前账号未开通 Start Plan（可切回个人套餐查看）。',
+                'team-coding-plan' => '当前账号未加入团队套餐（可切回个人套餐查看）。',
+                _ => '未找到已连接的编程套餐账号（桌面端登录智谱账号后可查看）。',
+              },
               'not_authenticated' => '登录后查看剩余额度。',
               'no_plan' => '暂无有效编程套餐。',
               'unavailable' => '额度服务暂不可用，稍后重试。',
@@ -481,6 +607,8 @@ class _UsagePageState extends State<UsagePage>
       // 不再 await 拖住 RefreshIndicator——force 下两段 RPC 各 15s 超时
       // 会让转圈在额度卡就绪后再挂 15-30s。
       unawaited(_loadResetStatus(bridge, force: force));
+      // 加油包依赖本次 entitlement 的资格，成功后另查；失败静默降级。
+      unawaited(_loadCredits());
     } catch (e) {
       debugPrint('[usage] plan load error: $e');
       // （批5）：失败分支同判代际。
@@ -488,7 +616,7 @@ class _UsagePageState extends State<UsagePage>
         setState(() {
           // SWR：已有数据保留旧值+顶部指示消失，不整页翻错。
           if (_ent == null) {
-            // 验收#18 + / ：超时/断连/其它异常
+            // 用量页超时与异常分类：超时/断连/其它异常
             // 统一人话分类，原始异常只进日志。
             _cpError =
                 '${_friendlyLoadError(e)}\n'
@@ -507,9 +635,7 @@ class _UsagePageState extends State<UsagePage>
     if (e is TimeoutException) return tr('网络不佳，加载超时');
     if (e is ChannelRpcError) return tr('额度服务暂不可用，稍后重试。');
     final msg = '$e';
-    if (msg.contains('Socket') ||
-        msg.contains('Connection') ||
-        msg.contains('Network')) {
+    if (msg.contains('Socket') || msg.contains('Connection') || msg.contains('Network')) {
       return tr('网络连接不可用，请检查网络');
     }
     return tr('加载失败，请稍后重试');
@@ -520,7 +646,23 @@ class _UsagePageState extends State<UsagePage>
     'accountAccess': _accountAccess,
   };
 
-  /// 重置额度礼包：申领（开页一次，10min 节流）→ 状态（60s TTL）。
+  /// 申领节流与核销轨迹的分桶键：账号 + 当前套餐来源。切档后自动落另
+  /// 一个桶，旧档的冷却与幂等键不会带进新档。
+  String get _resetLedgerScopeKey => resetScopeKey(
+    _resetScope,
+    accountId: resetAccountId(AppStateScope.of(context).activeProfile),
+  );
+
+  ResetUseLedger _resetLedger(String resetType) =>
+      ResetUseLedger.of(_resetLedgerScopeKey, resetType);
+
+  int _usableResetCount(CodingPlanResetStatus? status, DateTime now) =>
+      status == null
+      ? 0
+      : usableResetCount(status.fiveHourExpireAts, now) +
+            usableResetCount(status.weekExpireAts, now);
+
+  /// 重置额度礼包：申领（节流见 ResetOpportunityGate）→ 状态（60s TTL）。
   /// 两步都失败静默——礼包是增益面，不出错误页不扰套餐主内容。
   Future<void> _loadResetStatus(
     BridgeSession bridge, {
@@ -532,47 +674,83 @@ class _UsagePageState extends State<UsagePage>
         now.difference(_resetLoadedAt!) < _resetCacheTtl) {
       return;
     }
-    if (_opportunityAskedAt == null ||
-        now.difference(_opportunityAskedAt!) >= const Duration(minutes: 10)) {
-      try {
-        await bridge.channels.call(
+    await _requestResetOpportunity(bridge);
+    final status = await _fetchAndApplyResetStatus(bridge);
+    if (status != null && mounted) _observeResetLedgers(status);
+  }
+
+  Future<CodingPlanResetStatus?> _fetchResetStatus(BridgeSession bridge) async {
+    final res = await bridge.channels.call(
+      Channels.usageStats,
+      'getCodingPlanResetStatus',
+      [_resetScope],
+      timeout: const Duration(seconds: 15),
+    );
+    return res is Map
+        ? CodingPlanResetStatus.parse(res.cast<String, dynamic>())
+        : null;
+  }
+
+  /// 拉状态并上屏；失败或形状不符返回 null（页面保留上一次的状态）。
+  /// 机会已全部到期的快照直接清空——不留一个自隐藏的徽标占位。
+  Future<CodingPlanResetStatus?> _fetchAndApplyResetStatus(
+    BridgeSession bridge,
+  ) async {
+    try {
+      final status = await _fetchResetStatus(bridge);
+      if (mounted) {
+        setState(() {
+          _resetStatus = status;
+          _resetLoadedAt = DateTime.now();
+          if (_usableResetCount(status, DateTime.now()) == 0) _resetStatus = null;
+        });
+      }
+      return status;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 用一份新状态对账上一次结果未明的核销（见 ResetUseLedger）。
+  void _observeResetLedgers(CodingPlanResetStatus status) {
+    final now = DateTime.now();
+    for (final type in const ['FIVE_HOUR', 'WEEK']) {
+      _resetLedger(type).observe(status, type, now);
+    }
+  }
+
+  /// 向服务端申领新机会（scope 级资格判断）。节流在 ResetOpportunityGate：
+  /// 此前只有成功才计时，失败时每次刷新都会再发一次，桌面端日志里出现过
+  /// 31 秒内 4 次被拒的申领；在飞期间也不设锁，开页那次申领未返回时点
+  /// 刷新会再发一次（不同幂等键）。
+  Future<void> _requestResetOpportunity(BridgeSession bridge) async {
+    final gate = ResetOpportunityGate.forScope(_resetLedgerScopeKey);
+    try {
+      await gate.request(
+        Random(),
+        (key) => bridge.channels.call(
           Channels.usageStats,
           'requestCodingPlanResetOpportunity',
           [
-            {
-              ..._resetScope,
-              'idempotencyKey': createResetIdempotencyKey(Random(), now),
-            },
+            {..._resetScope, 'idempotencyKey': key},
           ],
           timeout: const Duration(seconds: 15),
-        );
-        // 成功后才吃掉 10min 节流——请求发出前置位时，
-        // 瞬时失败（超时/断连）也会错过整个礼品窗；服务端本有 next_try_at
-        // 冷却兜底，失败重发无害。
-        _opportunityAskedAt = DateTime.now();
-      } catch (_) {}
-    }
-    try {
-      final res = await bridge.channels.call(
-        Channels.usageStats,
-        'getCodingPlanResetStatus',
-        [_resetScope],
-        timeout: const Duration(seconds: 15),
+        ),
       );
-      if (!mounted) return;
-      setState(() {
-        _resetStatus = res is Map
-            ? CodingPlanResetStatus.parse(res.cast<String, dynamic>())
-            : null;
-        _resetLoadedAt = DateTime.now();
-      });
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[usage] reset opportunity request failed: $e');
+    }
   }
 
   /// 使用一次重置（官方 useCodingPlanReset：幂等键防重，resetType 二值）。
   /// RPC 在飞最长 15s——期间确认框被系统返回键等关掉后，
   /// 旧实现的无条件双 pop 会把底部弹层连同用量页本体一起弹穿；改为按
   /// 路由栈实际形态逐层收口（只弹自己打开的那两层）。
+  ///
+  /// 幂等键来自 ResetUseLedger：上一次核销结果未明（超时/断网）时先对账，
+  /// 已生效就不再发；重试复用上一次的键，不会多扣一张机会。请求没拿到
+  /// used=true 时也先对账再决定怎么说——服务端其实已处理却提示「超时，
+  /// 请重试」，用户照做就是又一次核销。
   Future<void> _useReset(
     String resetType,
     BuildContext dialogContext,
@@ -581,35 +759,92 @@ class _UsagePageState extends State<UsagePage>
     final app = AppStateScope.of(context);
     final bridge = app.bridge;
     if (bridge == null || _resetBusy.value) return;
-
+    final ledger = _resetLedger(resetType);
     _resetBusy.value = true;
     try {
-      final res = await bridge.channels.call(
-        Channels.usageStats,
-        'useCodingPlanReset',
-        [
-          {
-            ..._resetScope,
-            'idempotencyKey': createResetIdempotencyKey(
-              Random(),
-              DateTime.now(),
-            ),
-            'resetType': resetType,
-          },
-        ],
-        timeout: const Duration(seconds: 15),
+      final admission = await ledger.admit(
+        reconcile: () => _fetchAndApplyResetStatus(bridge),
+        resetType: resetType,
       );
-      final used = res is Map && res['used'] == true;
       if (!mounted) return;
+      final key = admission.idempotencyKey;
+      if (key == null) {
+        // 被拦下：同样收起两层再提示（提示条画在本页底部，会被弹层盖住）。
+        _popRouteIfCurrent(dialogContext);
+        _popRouteIfCurrent(sheetContext);
+        TopNotice.show(
+          message: tr(admission.hint!),
+          duration: const Duration(seconds: 6),
+        );
+        return;
+      }
+      ledger.begin(baselineUsedAt: _resetStatus?.usedAtOf(resetType));
+      var used = false;
+      Object? error;
+      try {
+        final res = await bridge.channels.call(
+          Channels.usageStats,
+          'useCodingPlanReset',
+          [
+            {
+              ..._resetScope,
+              'idempotencyKey': key,
+              'resetType': resetType,
+            },
+          ],
+          timeout: const Duration(seconds: 15),
+        );
+        // 官方 used 只会是 true：其余形状按协议错误处理，不当成功。
+        used = res is Map && res['used'] == true;
+      } catch (e) {
+        error = e;
+      }
+      ledger.end();
+      // 成功才了结这一次核销；失败保留幂等键，重试时服务端按键去重。
+      if (used) ledger.complete();
+      if (!mounted) return;
+      // 失败先对账：读到新的使用记录=其实已生效，按成功交代；状态拉不到
+      // 就看请求期间有没有别的刷新已经对上账。
+      var resolution = used
+          ? ResetUseResolution.completed
+          : ResetUseResolution.pending;
+      CodingPlanResetStatus? fresh;
+      if (!used) {
+        fresh = await _fetchAndApplyResetStatus(bridge);
+        if (!mounted) return;
+        resolution = fresh == null
+            ? ledger.lastResolution
+            : ledger.observe(fresh, resetType, DateTime.now());
+      }
       _popRouteIfCurrent(dialogContext); // 关确认框
       _popRouteIfCurrent(sheetContext); // 关弹层
-      _resetLoadedAt = null; // 状态与额度都强制重拉
-      TopNotice.show(message: used ? '重置成功' : '重置失败，请重试');
-      unawaited(_loadPlan(force: true));
-    } catch (_) {
-      if (!mounted) return;
-      _popRouteIfCurrent(dialogContext); // 关确认框
-      TopNotice.show(message: '重置失败，请重试');
+      if (resolution == ResetUseResolution.completed) {
+        _resetLoadedAt = null; // 状态与额度都强制重拉
+        TopNotice.show(message: tr('重置成功'));
+        unawaited(_loadPlan(force: true));
+      } else if (resolution == ResetUseResolution.exhausted) {
+        if (error != null) {
+          debugPrint('[usage] reset $resetType failed: $error');
+        }
+        TopNotice.show(
+          message: tr(resetUseHintExhausted),
+          duration: const Duration(seconds: 6),
+        );
+        unawaited(_loadPlan(force: true));
+      } else {
+        // 失败同样收起弹层再提示：SnackBar 画在本页 Scaffold 底部，弹层
+        // 不关就被它整个盖住——服务端拒绝时用户只看到确认框消失、没有
+        // 任何解释（「点了没反应」）。原因给人话，原始错误串只进日志。
+        if (error != null) {
+          debugPrint('[usage] reset $resetType failed: $error');
+        }
+        TopNotice.show(
+          message: tr(error == null ? '重置失败，请重试' : resetFailureHint(error)),
+          duration: const Duration(seconds: 6),
+        );
+        // 状态没拉到：留给页面周期刷新补拉，不在这里连发。
+        if (fresh == null) _resetLoadedAt = null;
+      }
     } finally {
       // （批5）：页面可能已 dispose（返回键关弹层再退出）——
       // 已 dispose 的 ValueNotifier 写值在 debug 会 assert。
@@ -629,9 +864,11 @@ class _UsagePageState extends State<UsagePage>
   void _confirmReset(
     String resetType,
     String typeLabel,
+    List<int> expireAts,
     BuildContext sheetContext,
   ) {
     final label = tr(typeLabel);
+    final openedAt = DateTime.now();
     showDialog<void>(
       context: context,
       // RPC 在飞期（最长 15s）确认框不可点屏障关闭——barrier
@@ -640,7 +877,7 @@ class _UsagePageState extends State<UsagePage>
       builder: (dialogContext) => ListenableBuilder(
         listenable: _resetBusy,
         builder: (dialogContext, _) => AlertDialog(
-          title: Text('重置$label？'),
+          title: Text(resetConfirmTitle(typeLabel)),
           content: Text('将消耗 1 次重置机会，立即重置$label的已用额度。'),
           actions: [
             TextButton(
@@ -652,7 +889,19 @@ class _UsagePageState extends State<UsagePage>
             FilledButton(
               onPressed: _resetBusy.value
                   ? null
-                  : () => _useReset(resetType, dialogContext, sheetContext),
+                  : () {
+                      // 打开 500ms 内的点击视同行内「重置」的连点穿透，
+                      // 不核销（官方同款防误触）。
+                      if (DateTime.now().difference(openedAt) <
+                          resetConfirmGuardWindow) {
+                        return;
+                      }
+                      if (usableResetCount(expireAts, DateTime.now()) == 0) {
+                        _onResetExpired(dialogContext, sheetContext);
+                        return;
+                      }
+                      _useReset(resetType, dialogContext, sheetContext);
+                    },
               child: const Text('重置'),
             ),
           ],
@@ -661,9 +910,53 @@ class _UsagePageState extends State<UsagePage>
     );
   }
 
+  /// 机会在弹层/确认框停留期间到期：不发核销（服务端必拒），收起两层、
+  /// 重拉状态并说明原因。
+  void _onResetExpired(BuildContext dialogContext, BuildContext sheetContext) {
+    Navigator.of(dialogContext).pop();
+    _popRouteIfCurrent(sheetContext);
+    final bridge = AppStateScope.of(context).bridge;
+    if (bridge != null) {
+      _resetLoadedAt = null;
+      unawaited(_loadResetStatus(bridge, force: true));
+    }
+    TopNotice.show(message: tr('重置机会已过期，已更新额度状态'));
+  }
+
+  /// 机会在页面上全部到期（徽标秒针到点）：状态清空、徽标随之卸载，
+  /// 并立即重拉一次最新状态。
+  void _onResetOpportunitiesExpired() {
+    if (!mounted) return;
+    final bridge = AppStateScope.of(context).bridge;
+    setState(() {
+      _resetStatus = null;
+      _resetLoadedAt = null;
+    });
+    if (bridge != null) unawaited(_loadResetStatus(bridge, force: true));
+  }
+
   void _showResetSheet() {
-    final status = _resetStatus;
-    if (status == null || !status.hasAny) return;
+    unawaited(_openResetSheet());
+  }
+
+  Future<void> _openResetSheet() async {
+    var status = _resetStatus;
+    var usable = _usableResetCount(status, DateTime.now());
+    if (status == null || usable == 0) {
+      // 机会已全部到期（徽标最长 30s 后才自隐藏）：这一下点按先重拉状态，
+      // 再按最新状态开弹层或说明——不能点了没反应。
+      final bridge = AppStateScope.of(context).bridge;
+      if (bridge == null) return;
+      _resetLoadedAt = null;
+      await _loadResetStatus(bridge, force: true);
+      if (!mounted) return;
+      status = _resetStatus;
+      usable = _usableResetCount(status, DateTime.now());
+      if (usable == 0) {
+        TopNotice.show(message: tr('重置机会已过期，当前没有可用的重置机会'));
+        return;
+      }
+    }
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: context.colors.card,
@@ -712,16 +1005,16 @@ class _UsagePageState extends State<UsagePage>
                 _resetSheetRow(
                   sheetContext,
                   '5 小时额度重置',
-                  status.fiveHourCount,
-                  status.fiveHourExpireAts,
+                  status!.fiveHourExpireAts,
                   'FIVE_HOUR',
+                  '5 小时额度',
                 ),
                 _resetSheetRow(
                   sheetContext,
                   '周额度重置',
-                  status.weekCount,
                   status.weekExpireAts,
                   'WEEK',
+                  '本周额度',
                 ),
               ],
             ),
@@ -734,28 +1027,25 @@ class _UsagePageState extends State<UsagePage>
   Widget _resetSheetRow(
     BuildContext sheetContext,
     String title,
-    int count,
     List<int> expireAts,
     String resetType,
+    String typeLabel,
   ) {
     final now = DateTime.now();
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(title, style: const TextStyle(fontSize: AppType.uiBase)),
       subtitle: Text(
-        resetRowSubtitle(count, expireAts, now),
+        resetRowSubtitle(expireAts, now),
         style: TextStyle(
           fontSize: AppType.uiXs,
           color: context.colors.foregroundSubtle,
         ),
       ),
       trailing: FilledButton(
-        onPressed: count > 0 && !_resetBusy.value
-            ? () => _confirmReset(
-                resetType,
-                title.replaceAll('额度重置', ''),
-                sheetContext,
-              )
+        // 只认未过期的机会：快照有 60s 缓存，弹层停留期间机会可能到期。
+        onPressed: usableResetCount(expireAts, now) > 0 && !_resetBusy.value
+            ? () => _confirmReset(resetType, typeLabel, expireAts, sheetContext)
             : null,
         // 40<44dp 触控纪律下限。
         style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
@@ -764,18 +1054,33 @@ class _UsagePageState extends State<UsagePage>
     );
   }
 
-  Future<Map<String, dynamic>?> _callEntitlement(BridgeSession bridge) async {
-    // 验收#18（Bug Q）：页面级 12s 超时——断网时 transport 层
+  Future<Map<String, dynamic>?> _callEntitlement(
+    BridgeSession bridge, {
+    String? family,
+    String? planKind,
+  }) async {
+    // 自动种子回落按候选组合逐个试查，不能只认当前 _family/_planKind。
+    final scope = codingPlanScope(family ?? _family, planKind ?? _planKind);
+    // 用量页超时：页面级 12s 超时——断网时 transport 层
     // 挂死不抛错（RPC 30s 也不触发），用户永远转圈。
     final res = await bridge.channels
-        .call(Channels.usageStats, 'getEntitlementSnapshot', [
-          {
-            'includeSubscription': true,
-            'preferredProviderId': _providerId,
-            'accountAccess': _accountAccess,
-            'allowDisabledPreferredProvider': true,
+        .call(
+          Channels.usageStats,
+          'getEntitlementSnapshot',
+          [
+            {
+              'includeSubscription': true,
+              'preferredProviderId': scope['preferredProviderId'],
+              'accountAccess': scope['accountAccess'],
+              'allowDisabledPreferredProvider': true,
+              // 官方每个额度查询都带：只认这一个套餐，不拿环境变量里的
+              // 用量 API Key 冒充套餐额度（会话页额度卡同口径）。
+              'requirePreferredProvider': true,
+              'allowEnvApiKey': false,
           },
-        ], timeout: const Duration(seconds: 30))
+          ],
+          timeout: const Duration(seconds: 30),
+        )
         .timeout(const Duration(seconds: 12));
     return res is Map ? res.cast<String, dynamic>() : null;
   }
@@ -785,16 +1090,21 @@ class _UsagePageState extends State<UsagePage>
     String range = '30d',
   }) async {
     try {
-      // 验收#18（Bug Q）：同 _callEntitlement 的页面级超时。
+      // 用量页超时：同 _callEntitlement 的页面级超时。
       final res = await bridge.channels
-          .call(Channels.usageStats, 'getCodingPlanUsageSnapshot', [
-            {
-              'range': range,
-              'preferredProviderId': _providerId,
-              'accountAccess': _accountAccess,
-              if (_timeZone != null) 'timeZone': _timeZone,
-            },
-          ], timeout: const Duration(seconds: 30))
+          .call(
+            Channels.usageStats,
+            'getCodingPlanUsageSnapshot',
+            [
+              {
+                'range': range,
+                'preferredProviderId': _providerId,
+                'accountAccess': _accountAccess,
+                if (_timeZone != null) 'timeZone': _timeZone,
+              },
+            ],
+            timeout: const Duration(seconds: 30),
+          )
           .timeout(const Duration(seconds: 12));
       return res is Map ? res.cast<String, dynamic>() : null;
     } catch (e) {
@@ -843,12 +1153,15 @@ class _UsagePageState extends State<UsagePage>
       _appError = null;
     });
     try {
-      // 验收#18（Bug Q）：页面级 12s 超时——断网时 transport 挂死
+      // 用量页超时：页面级 12s 超时——断网时 transport 挂死
       // 连 RPC 30s 都不触发，永远转圈；超时进错误态（人话+重试钮）。
       final res = await bridge.channels
-          .call(Channels.usageStats, 'getAppUsageSnapshot', [
-            appUsageParams(_appRange, _timeZone),
-          ], timeout: const Duration(seconds: 30))
+          .call(
+            Channels.usageStats,
+            'getAppUsageSnapshot',
+            [appUsageParams(_appRange, _timeZone)],
+            timeout: const Duration(seconds: 30),
+          )
           .timeout(const Duration(seconds: 12));
       final data = res is Map ? res.cast<String, dynamic>() : null;
       debugPrint(
@@ -886,7 +1199,7 @@ class _UsagePageState extends State<UsagePage>
           // （SWR 对齐套餐 tab）：重验失败不整段顶掉在屏
           // 内容——错误行由 build 内联在 peek 旧值下方，仅首载无旧值时
           // 独占展示。
-          // 验收#18 + / ：异常人话分类。
+          // 用量页超时与异常分类：异常人话分类。
           _appError = _friendlyLoadError(e);
           _appLoading = false;
         });
@@ -897,12 +1210,8 @@ class _UsagePageState extends State<UsagePage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Eta 风格套壳（2026-11-16）：灰底+同色 AppBar——额度卡/图表卡
-      // 自带 context.colors.card 底色，在灰底上自然分层；Tab/图表逻辑不动。
-      backgroundColor: settingsPageBg(Theme.of(context).brightness),
       appBar: AppBar(
         title: const Text('使用统计', style: TextStyle(fontSize: AppType.uiLg)),
-        backgroundColor: settingsPageBg(Theme.of(context).brightness),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -970,6 +1279,7 @@ class _UsagePageState extends State<UsagePage>
               children: [
                 for (final entry in const [
                   ('individual-coding-plan', '个人套餐'),
+                  ('team-coding-plan', '团队套餐'),
                   ('start-plan', 'Start Plan'),
                 ])
                   ChoiceChip(
@@ -1022,8 +1332,8 @@ class _UsagePageState extends State<UsagePage>
             ),
           // 批①：范围三档（官方 CodingPlanUsageRange；今日档下折线为
           // 小时粒度）。切换即取档缓存/拉取，折线点选重置。
-          // Start Plan 是 one_time 额度包，没有按日/周聚合的用量图——
-          // 这三个范围选项对它无意义，直接隐藏。
+          // Start Plan 无图表聚合，不显示范围选择（2026-12-12 用户反馈：
+          // 切到 Start Plan 后「今日/近 7 天/近 30 天」不应出现）。
           if (_planKind != 'start-plan')
             Wrap(
               spacing: 8,
@@ -1054,12 +1364,13 @@ class _UsagePageState extends State<UsagePage>
               ],
             ),
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: _planKind == 'start-plan' ? 0 : 8),
             child: Wrap(
               spacing: 8,
               children: [
                 for (final entry in const [
                   ('individual-coding-plan', '个人套餐'),
+                  ('team-coding-plan', '团队套餐'),
                   ('start-plan', 'Start Plan'),
                 ])
                   ChoiceChip(
@@ -1074,7 +1385,7 @@ class _UsagePageState extends State<UsagePage>
           ),
           const SizedBox(height: 14),
           _buildQuotaCards(),
-          if (_resetStatus?.hasAny == true) ...[
+          if (_resetStatus != null) ...[
             const SizedBox(height: 8),
             Center(
               // 秒针收进徽标自带 Timer——此前
@@ -1083,14 +1394,17 @@ class _UsagePageState extends State<UsagePage>
               child: _ResetBadge(
                 status: _resetStatus!,
                 onPressed: _showResetSheet,
+                // 机会在页面上到期：清掉状态——否则这里留下 8px 空档，
+                // 徽标的秒针也空转到下一次状态刷新（离线时一直转）。
+                onExpired: _onResetOpportunitiesExpired,
               ),
             ),
           ],
-          if (_planKind != 'start-plan' && _subscriptionLine() != null) ...[
+          if (_subscriptionLine() != null) ...[
             const SizedBox(height: 8),
             _subscriptionLine()!,
           ],
-          if (_cpChartFailed) ...[
+          if (_cpChartFailed && _planKind != 'start-plan') ...[
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1125,44 +1439,82 @@ class _UsagePageState extends State<UsagePage>
             const SizedBox(height: 14),
             heat,
           ],
-          if (_cpTrend() case final trend?) ...[
-            const SizedBox(height: 14),
-            trend,
-          ],
+          if (_cpTrend() case final trend?) ...[const SizedBox(height: 14), trend],
           const SizedBox(height: 24),
         ],
       ),
     );
   }
 
-  /// 剩余额度四卡：5 小时窗口 / 每周 / 每月工具 / ZCode MCP
-  /// （官方 CodingPlanUsagePanel cards + resolveMcpQuotaLimit 同构）。
+  /// 剩余额度四卡：5 小时 / 每周 / 工具调用 / ZCode MCP
+  /// （官方 CodingPlanUsagePanel cards + resolveMcpQuotaLimit 同构；叫法与
+  /// 官方悬停卡逐字一致，三处展示位统一。工具调用取**每月**那条——官方
+  /// findCodingPlanQuotaLimit(limits, "TIME_LIMIT", 5, 1)，此前取第一条）。
   Widget _buildQuotaCards() {
-    final startPlan = _planKind == 'start-plan';
+    // Start Plan 的额度是逐桶「今日余额」（官方
+    // normalizeZaiStartPlanBalanceLimits 形状），不是 Coding Plan 四档。
+    // remaining.percentage 是 0..1 的**剩余**比例，走四条卡/100-已用 会把
+    // 剩余 80% 画成 99%。个人／团队档的 remaining 兜底保持原样。
+    if (_planKind == 'start-plan') {
+      final windows = extractStartPlanWindows(_ent);
+      if (windows.isEmpty) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr('今日余额'),
+                  style: const TextStyle(
+                    fontSize: AppType.uiBase,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                '刷新于 ${_refreshedAt()}',
+                style: TextStyle(
+                  fontSize: AppType.uiSm,
+                  color: context.colors.foregroundSubtlest,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final w in windows) ...[
+            _startPlanQuotaCard(
+              w.label,
+              w.remainingPercent,
+              w.resetText,
+              remaining: w.remaining,
+              total: w.total,
+            ),
+            const SizedBox(height: 8),
+          ],
+        ],
+      );
+    }
     final quota = _ent?['quota'];
     final limits = quota is Map ? listOf(quota['limits']) : null;
-    // Start Plan：桌面同款卡片（计划名/过期时间/今日余额/分模型额度行）。
-    if (startPlan) {
-      return _startPlanCard(limits: limits);
-    }
     final mcpAggregate = () {
       final mcp = _ent?['mcpQuota'];
       return mcp is Map ? mcp['aggregate'] : null;
     }();
     final cards = <({String label, Map<String, dynamic>? limit, Color color})>[
       (
-        label: '5 小时窗口',
+        label: '5 小时',
         limit: findQuotaLimit(limits, tokenKind: true, unit: 3, number: 5),
         color: context.charts.series[0],
       ),
       (
-        label: '每周用量',
+        label: '每周',
         limit: findQuotaLimit(limits, tokenKind: true, unit: 6),
         color: context.charts.series[1],
       ),
       (
-        label: '每月工具调用',
-        limit: findQuotaLimit(limits, tokenKind: false),
+        label: '工具调用',
+        limit: monthlyToolQuotaLimit(limits),
         color: context.charts.series[2],
       ),
       (
@@ -1170,7 +1522,9 @@ class _UsagePageState extends State<UsagePage>
         limit: mcpAggregate is Map
             ? mcpAggregate.cast<String, dynamic>()
             : null,
-        color: context.charts.series[3],
+        // 官方给 ZCode MCP 的是第 5 号图表色（与会话卡、速览一致）；此前用
+        // 第 4 号红——「剩余 95%」读起来像告警。
+        color: context.charts.series[4],
       ),
     ]..removeWhere((c) => c.limit == null);
     if (cards.isEmpty) {
@@ -1180,9 +1534,6 @@ class _UsagePageState extends State<UsagePage>
           '剩余额度',
           remaining.cast<String, dynamic>(),
           context.charts.series[0],
-          // Start Plan 的 remaining 口径与个人套餐相反（0-1 剩余比例 vs
-          // 0-100 已用占比）——按档分流，误反转会恒显示 ~99%。
-          startPlan: _planKind == 'start-plan',
         );
       }
       return const SizedBox.shrink();
@@ -1212,183 +1563,25 @@ class _UsagePageState extends State<UsagePage>
         ),
         const SizedBox(height: 8),
         for (final c in cards) ...[
-          _quotaCard(
-            c.label,
-            c.limit!,
-            c.color,
-            startPlan: _planKind == 'start-plan',
-          ),
+          _quotaCard(c.label, c.limit!, c.color),
           const SizedBox(height: 8),
         ],
+        ?_creditsCard(),
       ],
     );
   }
 
-  /// Start Plan 卡（桌面 startPlan.balance 卡同款布局，2026-11-19 用户
-  /// 拍板）：计划名 + 过期时间（小时）+ 今日余额 + 分模型额度行；
-  /// 右上角不放「升级」入口。数据=usage 快照 quota.limits 桶
-  /// （number=总量 / remaining=剩余 / usageDetails[].displayName=模型名）
-  /// + plans[].name / ends_at（计划名与到期）。
-  Widget _startPlanCard({required List<dynamic>? limits}) {
-    final colors = context.colors;
-    final ent = _ent ?? const {};
-
-    // 计划名：营销计划名（plans[].name）→ 订阅 productName → provider 名。
-    String planName = 'Start Plan';
-    final plans = ent['plans'];
-    if (plans is List && plans.isNotEmpty && plans.first is Map) {
-      final name = plans.first['name'];
-      if (name is String && name.trim().isNotEmpty) planName = name.trim();
-    }
-    if (planName == 'Start Plan') {
-      final sub = ent['subscription'];
-      final details = sub is Map && sub['details'] is List
-          ? (sub['details'] as List).whereType<Map>().toList()
-          : const <Map>[];
-      if (details.isNotEmpty) {
-        final productName = details.first['productName'];
-        if (productName is String && productName.trim().isNotEmpty) {
-          planName = productName.trim();
-        }
-      }
-    }
-
-    // 过期时间（精确到小时）。桌面 getStartPlanSnapshot 不返回顶层 plans：
-    // plans 已被 buildZaiStartPlanSubscription 转成 subscription.details[]，
-    // expireTime 是 ISO 8601 串（eL=formatUnixSecondsAsIso）——兼容
-    // ISO 串 / 毫秒 / 秒 / 数字串，逐 details 条取首个可解析值。
-    String? expireLabel;
-    DateTime? expireAt;
-    DateTime? parseExpire(Object? v) {
-      if (v is num && v > 0) {
-        final ms = v < 100000000000 ? (v * 1000).toInt() : v.toInt();
-        return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
-      }
-      if (v is String) {
-        final s = v.trim();
-        if (s.isEmpty) return null;
-        final n = int.tryParse(s);
-        if (n != null && n > 0) {
-          final ms = n < 100000000000 ? n * 1000 : n;
-          return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
-        }
-        final parsed = DateTime.tryParse(s);
-        return parsed?.toLocal();
-      }
+  /// 官方桌面「加油包」卡的手机紧凑版：剩余百分比与包数、最近到期；
+  /// 购买仍是电脑端真实支付，本版不在手机 WebView 里发起。
+  Widget? _creditsCard() {
+    final balance = codingPlanCreditsBalance(_credits);
+    if (balance == null || balance.packageCount <= 0) {
       return null;
     }
-
-    final sub = ent['subscription'];
-    final details = sub is Map && sub['details'] is List
-        ? sub['details'] as List
-        : const <dynamic>[];
-    for (final d in details) {
-      if (d is! Map) continue;
-      expireAt = parseExpire(d['expireTime']);
-      if (expireAt != null) break;
-    }
-    expireAt ??= parseExpire(sub is Map ? sub['expireTime'] : null);
-    // 计划 ends_at（秒）兜底——若快照将来直接带 plans。
-    if (expireAt == null) {
-      final endsAt = plans is List && plans.isNotEmpty && plans.first is Map
-          ? (plans.first as Map)['ends_at']
-          : null;
-      if (endsAt is num && endsAt > 0) {
-        expireAt = DateTime.fromMillisecondsSinceEpoch(endsAt.toInt() * 1000)
-            .toLocal();
-      }
-    }
-    if (expireAt != null) {
-      String two(int v) => v.toString().padLeft(2, '0');
-      expireLabel =
-          '过期时间 ${expireAt.month}月${expireAt.day}日 '
-          '${two(expireAt.hour)}:${two(expireAt.minute)}';
-    }
-
-    // 生效时间：**entitlements[].effectiveTime**（桌面 Tze 的
-    // effective_at → ISO）。注意 beginTime 映射的是 starts_at=计划记录
-    // 创建时间（领取时刻，如 19:08），不是权益生效时间（实测桌面
-    // 日志：starts_at=领取时刻、effective_at=23:00）——只认权益时刻，
-    // 取最早的在未生效权益时刻。
-    DateTime? pendingAt;
-    for (final d in details) {
-      if (d is! Map) continue;
-      final ents = d['entitlements'];
-      if (ents is! List) continue;
-      for (final e in ents) {
-        if (e is! Map) continue;
-        final t = parseExpire(e['effectiveTime']);
-        if (t == null || !t.isAfter(DateTime.now())) continue;
-        if (pendingAt == null || t.isBefore(pendingAt)) pendingAt = t;
-      }
-    }
-    String? pendingLabel;
-    if (pendingAt != null) {
-      pendingLabel = '待生效 ${_effectiveTimeLabel(pendingAt)}';
-    }
-
-    // 额度行：每桶一行（模型名 / 剩余百分比 / 重置时刻 / 进度 / 剩余÷总量）。
-    final rows = <({String model, double pct, String reset, String frac})>[];
-    for (final b in limits ?? const <dynamic>[]) {
-      if (b is! Map) continue;
-      final total = b['number'] is num ? b['number'] as num : null;
-      final remaining = b['remaining'] is num ? b['remaining'] as num : null;
-      double? pct = b['percentage'] is num
-          ? (b['percentage'] as num).toDouble() * 100
-          : null;
-      if (pct == null && total != null && remaining != null && total > 0) {
-        pct = (remaining / total * 100).clamp(0.0, 100.0);
-      }
-      String model = '';
-      final usageDetails = b['usageDetails'];
-      if (usageDetails is List) {
-        for (final d in usageDetails) {
-          if (d is! Map) continue;
-          final displayName = d['displayName'];
-          final modelCode = d['modelCode'];
-          if (displayName is String && displayName.trim().isNotEmpty) {
-            model = displayName.trim();
-            break;
-          }
-          if (modelCode is String && modelCode.trim().isNotEmpty) {
-            model = modelCode.trim();
-            break;
-          }
-        }
-      }
-      final reset = formatResetTime(b['nextResetTime']);
-      if (total == null && remaining == null && model.isEmpty) continue;
-      rows.add((
-        model: model,
-        pct: pct ?? 100,
-        reset: reset,
-        frac: remaining != null && total != null && total > 0
-            ? '${formatExactCount(remaining)} / ${formatExactCount(total)}'
-            : '',
-      ));
-    }
-    if (rows.isEmpty) {
-      // 桶缺失兜底：用聚合 remaining（count/percentage）出一行。
-      final remaining = ent['remaining'];
-      if (remaining is Map && remaining['isShow'] == true) {
-        final count = remaining['count'] is num
-            ? remaining['count'] as num
-            : null;
-        final pct = remaining['percentage'] is num
-            ? (remaining['percentage'] as num).toDouble() * 100
-            : 100.0;
-        final reset = formatResetTime(remaining['nextResetTime']);
-        rows.add((
-          model: '',
-          pct: pct,
-          reset: reset,
-          frac: count != null ? formatExactCount(count) : '',
-        ));
-      }
-    }
-
+    final expiry = codingPlanCreditsExpiryText(balance.nearestExpireTime);
     return Container(
-      padding: const EdgeInsets.all(14),
+      key: const ValueKey('usage-credits-card'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: context.colors.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -1397,131 +1590,59 @@ class _UsagePageState extends State<UsagePage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  '加油包',
+                  style: TextStyle(
+                    fontSize: AppType.uiSm,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                balance.remainingPercent == null
+                    ? '${balance.packageCount} 包'
+                    : '剩余 ${formatQuotaPercent(balance.remainingPercent)}% · ${balance.packageCount} 包',
+                style: TextStyle(
+                  fontSize: AppType.uiBase,
+                  fontWeight: FontWeight.w700,
+                  color: context.colors.foreground,
+                ),
+              ),
+            ],
+          ),
+          if (balance.remainingPercent != null) ...[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: (balance.remainingPercent! / 100).clamp(0.0, 1.0),
+                minHeight: 6,
+                backgroundColor: context.colors.sidebar,
+                valueColor: AlwaysStoppedAnimation(context.charts.series[2]),
+              ),
+            ),
+          ],
+          if (expiry != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              '最近到期 $expiry',
+              style: TextStyle(
+                fontSize: AppType.uiXs,
+                color: context.colors.foregroundSubtle,
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
           Text(
-            planName,
-            style: const TextStyle(
-              fontSize: AppType.uiBase,
-              fontWeight: FontWeight.w700,
+            '购买加油包请到电脑端 ZCode',
+            style: TextStyle(
+              fontSize: AppType.uiXs,
+              color: context.colors.foregroundSubtle,
             ),
           ),
-          if (expireLabel != null || pendingLabel != null) ...[
-            const SizedBox(height: 4),
-            if (pendingLabel != null)
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: pendingLabel,
-                      style: TextStyle(color: colors.success),
-                    ),
-                    if (expireLabel != null)
-                      TextSpan(
-                        text: ' · $expireLabel',
-                        style: TextStyle(color: colors.foregroundSubtle),
-                      ),
-                  ],
-                ),
-                style: const TextStyle(fontSize: AppType.uiCaption),
-              )
-            else
-              Text(
-                expireLabel!,
-                style: TextStyle(
-                  fontSize: AppType.uiCaption,
-                  color: colors.foregroundSubtle,
-                ),
-              ),
-          ],
-          const SizedBox(height: 10),
-          Divider(height: 1, thickness: 0.5, color: colors.border),
-          const SizedBox(height: 10),
-          const Text('今日余额', style: TextStyle(fontSize: AppType.uiBase)),
-          const SizedBox(height: 8),
-          // 待生效期服务端不返回余额桶（桌面包实测 balances:[]）——
-          // 用授权总量占位：生效后开始计算。
-          if (rows.isEmpty && pendingLabel != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.sidebar,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
-              child: Text(
-                '待生效 · 生效后开始计算',
-                style: TextStyle(
-                  fontSize: AppType.uiCaption,
-                  color: colors.foregroundSubtle,
-                ),
-              ),
-            ),
-          for (final row in rows) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.sidebar,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (row.model.isNotEmpty)
-                    Text(
-                      row.model,
-                      style: TextStyle(
-                        fontSize: AppType.uiCaption,
-                        color: colors.foregroundSubtle,
-                      ),
-                    ),
-                  const SizedBox(height: 2),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${row.pct.toStringAsFixed(0)}%',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          height: 1,
-                        ),
-                      ),
-                      const Spacer(),
-                      if (row.reset.isNotEmpty)
-                        Text(
-                          row.reset,
-                          style: TextStyle(
-                            fontSize: AppType.uiXs,
-                            color: colors.foregroundSubtlest,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: (row.pct / 100).clamp(0.0, 1.0),
-                      minHeight: 6,
-                      backgroundColor: colors.sidebar,
-                      valueColor: AlwaysStoppedAnimation(colors.success),
-                    ),
-                  ),
-                  if (row.frac.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      row.frac,
-                      style: TextStyle(
-                        fontSize: AppType.uiXs,
-                        color: colors.foregroundSubtlest,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
         ],
       ),
     );
@@ -1530,7 +1651,8 @@ class _UsagePageState extends State<UsagePage>
   String _refreshedAt() {
     // 数字守卫：serverTime/generatedAt 漂移成 ISO 字符串
     // 时不再整段抛错，安全退 '-'。
-    final ms = numOf(_ent?['serverTime']) ?? numOf(_ent?['generatedAt']);
+    final ms =
+        numOf(_ent?['serverTime']) ?? numOf(_ent?['generatedAt']);
     // 上界守卫：超 Dart epoch 合法域（±8.64e15ms）
     // 的畸形值在 build 链上抛 ArgumentError——退 '-'。
     if (ms == null || ms < 0 || ms > 8640000000000000) return '-';
@@ -1539,42 +1661,92 @@ class _UsagePageState extends State<UsagePage>
     return '${two(t.month)}/${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
   }
 
-  Widget _quotaCard(
-    String label,
-    Map<String, dynamic>? limit,
-    Color color, {
-    bool startPlan = false,
-    num? startPlanTotal,
-  }) {
-    // Start Plan 的 percentage 是 0-1 **剩余比例**（桌面
-    // buildZaiStartPlanRemaining），个人套餐是 0-100 已用占比（官方
-    // getQuotaRemainingPercentage 反转）——口径相反，按档分流。
-    final remainPct = startPlan
-        ? (startPlanRemainingPercent(limit) ?? 0)
-        : quotaRemainingPercent(limit);
+  Widget _quotaCard(String label, Map<String, dynamic>? limit, Color color) {
+    final remainPct = quotaRemainingPercent(limit);
+    // 剩余百分比一律一位小数（设计定稿），percentage 缺失
+    // 显示「--」（不是 0.0%）。
+    final remain = quotaRemainingOrNull(limit);
+    final percentText = remain == null ? '--' : '${formatQuotaPercent(remain)}%';
     final fraction = quotaUsageFraction(limit);
     final reset = formatResetTime(limit?['nextResetTime']);
-    // 剩余额度绝对值（remaining.count；2026-11-16 用户需求"把剩余额度
-    // 也显示出来"）。Start Plan 桶无 count 时退算 number-usage。
-    String? remainLine;
-    if (startPlan) {
-      final count = quotaRemainingCount(limit);
-      if (count != null && startPlanTotal != null && startPlanTotal > 0) {
-        // 剩余 / 总量（2026-11-16 用户需求：298,341,915 / 300,000,000
-        // 形态——总量=quota.limits 各桶 total_units 合计）。
-        remainLine =
-            '${tr('剩余')} ${formatExactCount(count)} / ${formatExactCount(startPlanTotal)}';
-      } else if (count != null) {
-        // 精确数字（2026-11-16 用户需求）：3亿 → 300,000,000 千分位。
-        remainLine = '${tr('剩余')} ${formatExactCount(count)}';
-      } else {
-        final used = limit?['usage'] as num?;
-        final total = limit?['number'] as num?;
-        if (used != null && total != null && total > 0) {
-          remainLine = '${tr('剩余')} ${formatExactCount(max(total - used, 0))}';
-        }
-      }
-    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: context.colors.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: context.colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(fontSize: AppType.uiSm),
+                ),
+              ),
+              // 数字用前景色（与会话卡、速览一致）：浅色下四个档位色落在
+              // 卡片底上只有 3.00–4.41:1；档位色留给进度条。
+              Text(
+                percentText,
+                style: TextStyle(
+                  fontSize: AppType.uiLg,
+                  fontWeight: FontWeight.w700,
+                  color: context.colors.foreground,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (remainPct / 100).clamp(0.0, 1.0),
+              minHeight: 6,
+              backgroundColor: context.colors.sidebar,
+              valueColor: AlwaysStoppedAnimation(color),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            [
+              if (fraction != null)
+                '${tr('已用')} ${tr(fraction.$1)} / ${tr(fraction.$2)}',
+              if (reset.isNotEmpty) '${tr('重置')} $reset',
+            ].join(' · '),
+            style: TextStyle(
+              fontSize: AppType.uiSm,
+              color: context.colors.foregroundSubtle,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Start Plan 单桶余额卡：版式沿用本页额度卡（同容器/内距/字号）——桶名、
+  /// 大号百分比、进度条、精确「剩余 / 总量」一行，底部一行重置时间；进度色
+  /// 与会话卡 Start Plan 余额条一致。
+  Widget _startPlanQuotaCard(
+    String label,
+    double remainingPercent,
+    String resetText, {
+    num? remaining,
+    num? total,
+  }) {
+    final pct = remainingPercent.clamp(0.0, 100.0).toDouble();
+    final color = context.colors.success;
+    // 精确「剩余 / 总量」行（2026-12-11 用户拍板补回）：上游 1.1.1 新 UI
+    // 只有百分比；fork 旧卡一直显示千分位精确数，按用户记忆恢复。总量缺失
+    // （聚合兜底只有 count）时只画剩余。
+    final exactLine = remaining == null
+        ? null
+        : (total != null && total > 0
+              ? '${tr('剩余额度')} ${formatExactCount(remaining)} / '
+                    '${formatExactCount(total)}'
+              : '${tr('剩余额度')} ${formatExactCount(remaining)}');
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
@@ -1594,11 +1766,11 @@ class _UsagePageState extends State<UsagePage>
                 ),
               ),
               Text(
-                '${remainPct >= 10 ? remainPct.toStringAsFixed(0) : remainPct.toStringAsFixed(1)}%',
+                '${formatQuotaPercent(pct)}%',
                 style: TextStyle(
                   fontSize: AppType.uiLg,
                   fontWeight: FontWeight.w700,
-                  color: color,
+                  color: context.colors.foreground,
                 ),
               ),
             ],
@@ -1607,25 +1779,32 @@ class _UsagePageState extends State<UsagePage>
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
-              value: (remainPct / 100).clamp(0.0, 1.0),
+              value: (pct / 100).clamp(0.0, 1.0),
               minHeight: 6,
               backgroundColor: context.colors.sidebar,
               valueColor: AlwaysStoppedAnimation(color),
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            [
-              if (!startPlan && fraction != null)
-                '${tr('已用')} ${tr(fraction.$1)} / ${tr(fraction.$2)}',
-              if (remainLine != null) remainLine,
-              if (!startPlan && reset.isNotEmpty) '${tr('重置')} $reset',
-            ].join(' · '),
-            style: TextStyle(
-              fontSize: AppType.uiSm,
-              color: context.colors.foregroundSubtle,
+          if (exactLine != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              exactLine,
+              style: TextStyle(
+                fontSize: AppType.uiSm,
+                color: context.colors.foregroundSubtle,
+              ),
             ),
-          ),
+          ],
+          if (resetText.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '${tr('重置')} $resetText',
+              style: TextStyle(
+                fontSize: AppType.uiSm,
+                color: context.colors.foregroundSubtle,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1642,9 +1821,9 @@ class _UsagePageState extends State<UsagePage>
     final r = subscriptionDetailLines(
       quota is Map ? quota['level'] : null,
       sub.cast<String, dynamic>(),
-      // Start Plan 的额度到期精确到小时（one_time 包没有"重置"概念，
-      // 到期即失效时间）。
-      expireWithTime: _planKind == 'start-plan',
+      // 到期精确到小时（fork 旧卡口径；上游默认只到日）。一次性套餐
+      // 的到期时刻在当天 23:00 之类，只显示日期会误导剩余时间。
+      expireWithTime: true,
     );
     if (r.lines.isEmpty) return null;
     return Padding(
@@ -1722,7 +1901,8 @@ class _UsagePageState extends State<UsagePage>
     // xTime 守卫：cast<String> 是懒转换，
     // 非 String 元素的异常推迟到 painter 访问处（paint 期崩）——改
     // whereType 即时过滤。
-    final xTime = listOf(mu['xTime'])?.whereType<String>().toList() ?? const [];
+    final xTime =
+        listOf(mu['xTime'])?.whereType<String>().toList() ?? const [];
     final rawModels = mu['modelDataList'];
     if (xTime.isEmpty || rawModels is! List || rawModels.isEmpty) return null;
     final models =
@@ -1764,14 +1944,11 @@ class _UsagePageState extends State<UsagePage>
           )
         : _TrendSummary(
             header: tr(chartXLabel(xTime[selected])),
-            total: tr(
-              formatTokens(
-                series.fold<double>(0, (a, s) {
-                  return a +
-                      (selected < s.values.length ? s.values[selected] : 0);
-                }),
-              ),
-            ),
+            total: tr(formatTokens(
+              series.fold<double>(0, (a, s) {
+                return a + (selected < s.values.length ? s.values[selected] : 0);
+              }),
+            )),
             rows: [
               for (final s in series)
                 if (selected < s.values.length && s.values[selected] > 0)
@@ -1966,7 +2143,7 @@ class _UsagePageState extends State<UsagePage>
     ];
   }
 
-  /// 按模型趋势（拍板④B，官方 AppUsageDailyModelTrendChart 对位）：
+  /// 按模型趋势（官方 AppUsageDailyModelTrendChart 对位）：
   /// Top6 模型多序列日折线 + 图例（点+名+区间总量）。
   Widget? _appModelTrend(Map<String, dynamic> data) {
     final models =
@@ -2003,14 +2180,11 @@ class _UsagePageState extends State<UsagePage>
           )
         : _TrendSummary(
             header: tr(chartXLabel(built.dates[selected])),
-            total: tr(
-              formatTokens(
-                built.series.fold<double>(0, (a, s) {
-                  return a +
-                      (selected < s.values.length ? s.values[selected] : 0);
-                }),
-              ),
-            ),
+            total: tr(formatTokens(
+              built.series.fold<double>(0, (a, s) {
+                return a + (selected < s.values.length ? s.values[selected] : 0);
+              }),
+            )),
             rows: [
               for (final s in built.series)
                 if (selected < s.values.length && s.values[selected] > 0)
@@ -2292,11 +2466,7 @@ class _UsagePageState extends State<UsagePage>
                     Expanded(flex: 6, child: legendList),
                   ],
                 )
-              else ...[
-                donut,
-                const SizedBox(height: 6),
-                legendList,
-              ],
+              else ...[donut, const SizedBox(height: 6), legendList],
             ],
           );
         },
@@ -2584,7 +2754,14 @@ class _Metric {
 class _ResetBadge extends StatefulWidget {
   final CodingPlanResetStatus status;
   final VoidCallback onPressed;
-  const _ResetBadge({required this.status, required this.onPressed});
+
+  /// 机会在页面上全部到期时调用（官方：机会过期后立即隐藏）。
+  final VoidCallback? onExpired;
+  const _ResetBadge({
+    required this.status,
+    required this.onPressed,
+    this.onExpired,
+  });
 
   @override
   State<_ResetBadge> createState() => _ResetBadgeState();
@@ -2592,12 +2769,21 @@ class _ResetBadge extends StatefulWidget {
 
 class _ResetBadgeState extends State<_ResetBadge> with WidgetsBindingObserver {
   Timer? _ticker;
+  bool _expiredNotified = false;
+
+  DateTime get _now => UsagePage.debugResetNow?.call() ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _armTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ResetBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.status, widget.status)) _expiredNotified = false;
   }
 
   /// 秒针（分秒档逐秒、其余 30s 一拍；路由覆盖/后台不空转 setState）。
@@ -2611,14 +2797,26 @@ class _ResetBadgeState extends State<_ResetBadge> with WidgetsBindingObserver {
       }
       final route = ModalRoute.of(context);
       if (route != null && !route.isCurrent) return;
-      // 分秒档（单机会且最早过期<1h）才逐秒重建；否则 30s 一拍。
+      final now = _now;
       final st = widget.status;
-      final soonest = st.soonestExpireAt;
-      final secondly =
-          st.totalCount == 1 &&
-          soonest != null &&
-          soonest - DateTime.now().millisecondsSinceEpoch < 60 * 60 * 1000;
-      if (secondly || DateTime.now().second % 30 == 0) setState(() {});
+      // 只看未过期的机会：已过期的那张不再决定走表档位。
+      final usable = usableResetExpireAts(
+        [...st.fiveHourExpireAts, ...st.weekExpireAts],
+        now,
+      );
+      if (usable.isEmpty) {
+        // 状态快照有 60s 缓存，页面级条件还没把过期机会摘掉——交给页面收尾。
+        if (!_expiredNotified) {
+          _expiredNotified = true;
+          widget.onExpired?.call();
+        }
+        return;
+      }
+      // 分秒档（单机会且最早到期 <1h）才逐秒重建；否则 30s 一拍。
+      final soonest = usable.reduce((a, b) => a < b ? a : b);
+      final secondly = usable.length == 1 &&
+          soonest - now.millisecondsSinceEpoch < 60 * 60 * 1000;
+      if (secondly || now.second % 30 == 0) setState(() {});
     });
     UsagePage.debugResetTickerActive = true;
   }
@@ -2649,6 +2847,11 @@ class _ResetBadgeState extends State<_ResetBadge> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // 官方：机会过期后立即隐藏，下一轮 status 再校正——秒针到点重建本行，
+    // 页面级条件（60s 缓存）还没来得及把过期机会摘掉。
+    if (resetBadgeLabel(widget.status, _now).isEmpty) {
+      return const SizedBox.shrink();
+    }
     return ActionChip(
       key: const ValueKey('reset-opportunity-badge'),
       avatar: Icon(
@@ -2657,7 +2860,7 @@ class _ResetBadgeState extends State<_ResetBadge> with WidgetsBindingObserver {
         color: context.colors.interactionAskForeground,
       ),
       label: Text(
-        resetBadgeLabel(widget.status, DateTime.now()),
+        resetBadgeLabel(widget.status, _now),
         style: TextStyle(
           fontSize: AppType.uiCaption,
           fontWeight: FontWeight.w500,
@@ -2746,8 +2949,7 @@ class _UsageHeatmapViewState extends State<UsageHeatmapView> {
     }
     final weeks = listOf(widget.heatmap['weeks'])?.length ?? 0;
     if (weeks != _weeksCount) _jumpToLatest();
-    if (_selWeek != null &&
-        _selWeek! >= (listOf(widget.heatmap['weeks'])?.length ?? 0)) {
+    if (_selWeek != null && _selWeek! >= (listOf(widget.heatmap['weeks'])?.length ?? 0)) {
       _selWeek = null;
     }
     // 换范围/换时区后旧选中可能已不存在：清掉而不是残留旧明细。
@@ -2798,8 +3000,7 @@ class _UsageHeatmapViewState extends State<UsageHeatmapView> {
     // 按模型档：日期 → (top 模型, 该日模型总量占比强度)。
     // 同日多模型取 tokens 最大者为该日代表色（手机窄屏下不做叠色）。
     final modelPalette = context.charts.series;
-    final topModelByDate =
-        <String, ({String name, int colorIndex, double share})>{};
+    final topModelByDate = <String, ({String name, int colorIndex, double share})>{};
     // （批5）：日期键归一——两侧格式不一致（补零/时区后缀）时
     // 整档会静默退化为总用量色阶；DateTime.tryParse 归一到 yyyy-MM-dd。
     String normDate(dynamic v) {
@@ -2808,8 +3009,8 @@ class _UsageHeatmapViewState extends State<UsageHeatmapView> {
       return parsed == null
           ? raw
           : '${parsed.year.toString().padLeft(4, '0')}-'
-                '${parsed.month.toString().padLeft(2, '0')}-'
-                '${parsed.day.toString().padLeft(2, '0')}';
+              '${parsed.month.toString().padLeft(2, '0')}-'
+              '${parsed.day.toString().padLeft(2, '0')}';
     }
 
     for (final entry in widget.dailyModelUsage ?? const []) {
@@ -2863,8 +3064,7 @@ class _UsageHeatmapViewState extends State<UsageHeatmapView> {
       selDay = day is Map ? day.cast<String, dynamic>() : null;
     }
     // 周聚合（每周/累计档的格子值与明细数据源）。
-    final weekAggs =
-        <({double total, int turns, int tools, String first, String last})>[];
+    final weekAggs = <({double total, int turns, int tools, String first, String last})>[];
     var runTotal = 0.0;
     for (var wi = 0; wi < weeks.length; wi++) {
       var total = 0.0;
@@ -2885,13 +3085,7 @@ class _UsageHeatmapViewState extends State<UsageHeatmapView> {
       }
       if (_gran == _HeatGran.cumulative) runTotal += total;
       final value = _gran == _HeatGran.cumulative ? runTotal : total;
-      weekAggs.add((
-        total: value,
-        turns: turns,
-        tools: tools,
-        first: first ?? '',
-        last: last ?? '',
-      ));
+      weekAggs.add((total: value, turns: turns, tools: tools, first: first ?? '', last: last ?? ''));
     }
     final weekMax = weekAggs.fold(0.0, (a, w) => a > w.total ? a : w.total);
     // 当日按模型明细（改全量）；结构化行展示，
@@ -2959,159 +3153,144 @@ class _UsageHeatmapViewState extends State<UsageHeatmapView> {
                             // （对抗审查·渲染中）：补 gap——daily 子项宽
                             // hitWidth+gap，周档漏 gap 会右空 132dp（53 周）。
                             padding: EdgeInsets.only(right: gap),
-                            child: Builder(
-                              builder: (_) {
-                                final agg = weekAggs[wi];
-                                final lvl = weekMax <= 0 || agg.total <= 0
-                                    ? 0
-                                    : (1 +
-                                              (3.999 * agg.total / weekMax)
-                                                  .floor())
-                                          .clamp(1, 4);
-                                final color = lvl >= 1 && lvl < 5
-                                    ? context.charts.heatmapGreens[lvl]
-                                    : emptyCell;
-                                final selected = _selWeek == wi;
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 2.5),
-                                  child: GestureDetector(
-                                    key: ValueKey('heat-week-cell-$wi'),
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => setState(
-                                      () => _selWeek = selected ? null : wi,
-                                    ),
-                                    child: SizedBox(
-                                      width: hitWidth,
-                                      height: gridHeight - 2.5,
-                                      child: Center(
-                                        child: Container(
-                                          width: visualCell,
-                                          height: (gridHeight - 2.5).clamp(
-                                            11.0,
-                                            double.infinity,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: color,
-                                            borderRadius: BorderRadius.circular(
-                                              2,
-                                            ),
-                                            border: selected
-                                                ? Border.all(
-                                                    color: context
-                                                        .colors
-                                                        .foreground,
-                                                    width: 1.2,
-                                                  )
-                                                : null,
-                                          ),
-                                        ),
+                            child: Builder(builder: (_) {
+                            final agg = weekAggs[wi];
+                            final lvl = weekMax <= 0 || agg.total <= 0
+                                ? 0
+                                : (1 + (3.999 * agg.total / weekMax).floor())
+                                    .clamp(1, 4);
+                            final color = lvl >= 1 && lvl < 5
+                                ? context.charts.heatmapGreens[lvl]
+                                : emptyCell;
+                            final selected = _selWeek == wi;
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 2.5),
+                              child: GestureDetector(
+                                key: ValueKey('heat-week-cell-$wi'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => setState(
+                                  () => _selWeek = selected ? null : wi,
+                                ),
+                                child: SizedBox(
+                                  width: hitWidth,
+                                  height: gridHeight - 2.5,
+                                  child: Center(
+                                    child: Container(
+                                      width: visualCell,
+                                      height: (gridHeight - 2.5)
+                                          .clamp(11.0, double.infinity),
+                                      decoration: BoxDecoration(
+                                        color: color,
+                                        borderRadius: BorderRadius.circular(2),
+                                        border: selected
+                                            ? Border.all(
+                                                color:
+                                                    context.colors.foreground,
+                                                width: 1.2,
+                                              )
+                                            : null,
                                       ),
                                     ),
                                   ),
-                                );
-                              },
-                            ),
+                                ),
+                              ),
+                            );
+                          }),
                           ),
                       if (_gran == _HeatGran.daily)
                         for (var wi = 0; wi < weeks.length; wi++)
                           SizedBox(
-                            width: hitWidth + gap,
-                            child: Column(
-                              children: [
-                                for (var d = 0; d < 7; d++)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 2.5),
-                                    child: Builder(
-                                      builder: (_) {
-                                        final days = weeks[wi]['days'];
-                                        final day =
-                                            days is List && d < days.length
-                                            ? days[d]
-                                            : null;
-                                        final level = day is Map
-                                            ? day['level']
-                                            : null;
-                                        final lvl = level is int ? level : 0;
-                                        Color color;
-                                        if (_mode == _Heatmode.model) {
-                                          final date = day is Map
-                                              ? normDate(day['date'])
-                                              : '';
-                                          final top = topModelByDate[date];
-                                          // 有活动但无按模型明细（个人套餐
-                                          // monitor 接口不携带该维度）→ 退回
-                                          // 总用量色阶，不显示假色。
-                                          if (lvl >= 1 &&
-                                              lvl < 5 &&
-                                              top != null) {
-                                            color = modelPalette[top.colorIndex]
-                                                .withValues(
-                                                  alpha:
-                                                      (0.35 + 0.65 * top.share)
-                                                          .clamp(0.35, 1.0),
-                                                );
-                                          } else if (lvl >= 1 && lvl < 5) {
-                                            color = context
-                                                .charts
-                                                .heatmapGreens[lvl];
-                                          } else {
-                                            color = emptyCell;
-                                          }
+                          width: hitWidth + gap,
+                          child: Column(
+                            children: [
+                              for (var d = 0; d < 7; d++)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 2.5),
+                                  child: Builder(
+                                    builder: (_) {
+                                      final days = weeks[wi]['days'];
+                                      final day =
+                                          days is List && d < days.length
+                                          ? days[d]
+                                          : null;
+                                      final level = day is Map
+                                          ? day['level']
+                                          : null;
+                                      final lvl = level is int ? level : 0;
+                                      Color color;
+                                      if (_mode == _Heatmode.model) {
+                                        final date = day is Map
+                                            ? normDate(day['date'])
+                                            : '';
+                                        final top = topModelByDate[date];
+                                        // 有活动但无按模型明细（个人套餐
+                                        // monitor 接口不携带该维度）→ 退回
+                                        // 总用量色阶，不显示假色。
+                                        if (lvl >= 1 && lvl < 5 && top != null) {
+                                          color = modelPalette[top.colorIndex]
+                                              .withValues(
+                                            alpha: (0.35 + 0.65 * top.share)
+                                                .clamp(0.35, 1.0),
+                                          );
+                                        } else if (lvl >= 1 && lvl < 5) {
+                                          color =
+                                              context.charts.heatmapGreens[lvl];
                                         } else {
-                                          color = lvl >= 1 && lvl < 5
-                                              ? context
-                                                    .charts
-                                                    .heatmapGreens[lvl]
-                                              : emptyCell;
+                                          color = emptyCell;
                                         }
-                                        final selected = _sel == (wi, d);
-                                        // 命中盒外扩（对抗审查）：视觉格子
-                                        // 11px 低于 44 触控纪律——命中区扩大到
-                                        // 22×22（含邻缝），视觉尺寸不变。
-                                        return GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          // 空格子（day=null）不可选。
-                                          onTap: day is! Map
-                                              ? null
-                                              : () => setState(() {
-                                                  _sel = selected
-                                                      ? null
-                                                      : (wi, d);
-                                                }),
-                                          child: SizedBox(
-                                            width: hitWidth,
-                                            height: 22,
-                                            child: Center(
-                                              child: Container(
-                                                width: visualCell,
-                                                height: visualCell,
-                                                decoration: BoxDecoration(
-                                                  // 无数据格与 0 级格统一淡灰底
-                                                  //（②a：不再与背景融为一体）。
-                                                  color: day == null
-                                                      ? emptyCell
-                                                      : color,
-                                                  borderRadius:
-                                                      BorderRadius.circular(2),
-                                                  border: selected
-                                                      ? Border.all(
-                                                          color: context
-                                                              .colors
-                                                              .foreground,
-                                                          width: 1.2,
-                                                        )
-                                                      : null,
-                                                ),
+                                      } else {
+                                        color = lvl >= 1 && lvl < 5
+                                            ? context.charts.heatmapGreens[lvl]
+                                            : emptyCell;
+                                      }
+                                      final selected = _sel == (wi, d);
+                                      // 命中盒外扩（对抗审查）：视觉格子
+                                      // 11px 低于 44 触控纪律——命中区扩大到
+                                      // 22×22（含邻缝），视觉尺寸不变。
+                                      return GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        // 空格子（day=null）不可选。
+                                        onTap: day is! Map
+                                            ? null
+                                            : () => setState(() {
+                                                _sel = selected
+                                                    ? null
+                                                    : (wi, d);
+                                              }),
+                                        child: SizedBox(
+                                          width: hitWidth,
+                                          height: 22,
+                                          child: Center(
+                                            child: Container(
+                                              width: visualCell,
+                                              height: visualCell,
+                                              decoration: BoxDecoration(
+                                                // 无数据格与 0 级格统一淡灰底
+                                                //（②a：不再与背景融为一体）。
+                                                color: day == null
+                                                    ? emptyCell
+                                                    : color,
+                                                borderRadius:
+                                                    BorderRadius.circular(2),
+                                                border: selected
+                                                    ? Border.all(
+                                                        color: context
+                                                            .colors
+                                                            .foreground,
+                                                        width: 1.2,
+                                                      )
+                                                    : null,
                                               ),
                                             ),
                                           ),
-                                        );
-                                      },
-                                    ),
+                                        ),
+                                      );
+                                    },
                                   ),
-                              ],
-                            ),
+                                ),
+                            ],
                           ),
+                        ),
                     ],
                   ),
                 ),
@@ -3144,16 +3323,14 @@ class _UsageHeatmapViewState extends State<UsageHeatmapView> {
                       ),
                       decoration: BoxDecoration(
                         color: _gran == g
-                            ? context.colors.brandAccent.withValues(
-                                alpha: AppAlpha.faint,
-                              )
+                            ? context.colors.brandAccent
+                                .withValues(alpha: AppAlpha.faint)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(AppRadius.pill),
                         border: Border.all(
                           color: _gran == g
-                              ? context.colors.brandAccent.withValues(
-                                  alpha: 0.35,
-                                )
+                              ? context.colors.brandAccent
+                                  .withValues(alpha: 0.35)
                               : context.colors.borderFaint,
                         ),
                       ),
@@ -3168,9 +3345,7 @@ class _UsageHeatmapViewState extends State<UsageHeatmapView> {
                           color: _gran == g
                               ? context.colors.brandAccent
                               : context.colors.foregroundSubtle,
-                          fontWeight: _gran == g
-                              ? FontWeight.w600
-                              : FontWeight.w400,
+                          fontWeight: _gran == g ? FontWeight.w600 : FontWeight.w400,
                         ),
                       ),
                     ),
@@ -3182,199 +3357,191 @@ class _UsageHeatmapViewState extends State<UsageHeatmapView> {
             // 小尺寸胶囊，不挤压图例与明细；协议无「按来源」维度故
             // 只提供两档（不伪造第三档）。按模型着色是每日粒度专属
             //（每周格无「当日 top 模型」语义），周档只留总用量色阶。
-            // 候选 13 验收反馈：数据源无按模型维度（个人套餐 monitor
+            // 真机反馈：数据源无按模型维度（个人套餐 monitor
             // 接口不携带）时隐藏整组切换——点了没反应的死开关比没有
             // 更误导；色阶保持总用量档。
             if (_gran == _HeatGran.daily && topModelByDate.isNotEmpty)
               Row(
-                children: [
-                  for (final m in _Heatmode.values) ...[
-                    GestureDetector(
-                      key: ValueKey('heat-mode-${m.name}'),
-                      onTap: () => setState(() => _mode = m),
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
+              children: [
+                for (final m in _Heatmode.values) ...[
+                  GestureDetector(
+                    key: ValueKey('heat-mode-${m.name}'),
+                    onTap: () => setState(() => _mode = m),
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _mode == m
+                            ? context.colors.brandAccent
+                                .withValues(alpha: AppAlpha.faint)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        border: Border.all(
                           color: _mode == m
-                              ? context.colors.brandAccent.withValues(
-                                  alpha: AppAlpha.faint,
-                                )
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          border: Border.all(
-                            color: _mode == m
-                                ? context.colors.brandAccent.withValues(
-                                    alpha: 0.35,
-                                  )
-                                : context.colors.borderFaint,
-                          ),
-                        ),
-                        child: Text(
-                          m == _Heatmode.total ? '总用量' : '按模型',
-                          style: TextStyle(
-                            fontSize: AppType.uiXs,
-                            color: _mode == m
-                                ? context.colors.brandAccent
-                                : context.colors.foregroundSubtle,
-                            fontWeight: _mode == m
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                          ),
+                              ? context.colors.brandAccent
+                                  .withValues(alpha: 0.35)
+                              : context.colors.borderFaint,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  if (_mode == _Heatmode.model)
-                    Expanded(
                       child: Text(
-                        '色=当日用量最高模型',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
+                        m == _Heatmode.total ? '总用量' : '按模型',
                         style: TextStyle(
                           fontSize: AppType.uiXs,
-                          color: context.colors.foregroundSubtlest,
+                          color: _mode == m
+                              ? context.colors.brandAccent
+                              : context.colors.foregroundSubtle,
+                          fontWeight: _mode == m
+                              ? FontWeight.w600
+                              : FontWeight.w400,
                         ),
                       ),
                     ),
+                  ),
+                  const SizedBox(width: 6),
                 ],
-              ),
+                if (_mode == _Heatmode.model)
+                  Expanded(
+                    child: Text(
+                      '色=当日用量最高模型',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: AppType.uiXs,
+                        color: context.colors.foregroundSubtlest,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 6),
             // 周档明细卡（每周/累计共用——累计档数值为截至该周
             // 的滚动累计，明细仍列该周内按日数据）。
             if (_gran != _HeatGran.daily && _selWeek != null) ...[
-              Builder(
-                builder: (_) {
-                  final agg = weekAggs[_selWeek!];
-                  // 该周日期集合 → dailyModelUsage 聚合该周按模型全量。
-                  final weekDates = <String>{
-                    for (final d
-                        in listOf(weeks[_selWeek!]['days']) ?? const [])
-                      if (d is Map) normDate(d['date']),
-                  };
-                  final mTotals = <String, num>{};
-                  for (final e in widget.dailyModelUsage ?? const []) {
-                    if (e is! Map || !weekDates.contains(normDate(e['date']))) {
-                      continue;
-                    }
-                    for (final m in listOf(e['models']) ?? const []) {
-                      if (m is! Map) continue;
-                      final t = numOf(m['totalTokens']) ?? 0;
-                      if (t <= 0) continue;
-                      final name = '${m['modelId'] ?? '未知'}';
-                      mTotals[name] = (mTotals[name] ?? 0) + t;
-                    }
+              Builder(builder: (_) {
+                final agg = weekAggs[_selWeek!];
+                // 该周日期集合 → dailyModelUsage 聚合该周按模型全量。
+                final weekDates = <String>{
+                  for (final d in listOf(weeks[_selWeek!]['days']) ?? const [])
+                    if (d is Map) normDate(d['date']),
+                };
+                final mTotals = <String, num>{};
+                for (final e in widget.dailyModelUsage ?? const []) {
+                  if (e is! Map || !weekDates.contains(normDate(e['date']))) {
+                    continue;
                   }
-                  final wModels = [
-                    for (final e in mTotals.entries)
-                      (name: e.key, tokens: e.value),
-                  ]..sort((a, b) => b.tokens.compareTo(a.tokens));
-                  // （对抗审查·口径混用）：总额=累计、轮次/工具/模型行=当周
-                  // ——两组口径并存须显式标注，标题已带「累计（截至本周）」，
-                  // 计数行前缀「本周」消歧。
-                  final label = _gran == _HeatGran.cumulative
-                      ? '累计（截至本周）'
-                      : '本周';
-                  return Container(
-                    key: const ValueKey('heat-week-detail'),
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: context.colors.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      border: Border.all(color: context.colors.borderFaint),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '$label ${agg.first} ~ ${agg.last}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: AppType.uiSm,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              formatTokens(agg.total),
+                  for (final m in listOf(e['models']) ?? const []) {
+                    if (m is! Map) continue;
+                    final t = numOf(m['totalTokens']) ?? 0;
+                    if (t <= 0) continue;
+                    final name = '${m['modelId'] ?? '未知'}';
+                    mTotals[name] = (mTotals[name] ?? 0) + t;
+                  }
+                }
+                final wModels = [
+                  for (final e in mTotals.entries)
+                    (name: e.key, tokens: e.value),
+                ]..sort((a, b) => b.tokens.compareTo(a.tokens));
+                // （对抗审查·口径混用）：总额=累计、轮次/工具/模型行=当周
+                // ——两组口径并存须显式标注，标题已带「累计（截至本周）」，
+                // 计数行前缀「本周」消歧。
+                final label = _gran == _HeatGran.cumulative ? '累计（截至本周）' : '本周';
+                return Container(
+                  key: const ValueKey('heat-week-detail'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: context.colors.surface,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(color: context.colors.borderFaint),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '$label ${agg.first} ~ ${agg.last}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: AppType.uiBase,
+                                fontSize: AppType.uiSm,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                          ],
+                          ),
+                          Text(
+                            formatTokens(agg.total),
+                            style: const TextStyle(
+                              fontSize: AppType.uiBase,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${_gran == _HeatGran.cumulative ? '本周 ' : ''}${agg.turns} 轮 · ${agg.tools} 次工具调用',
+                        style: TextStyle(
+                          fontSize: AppType.uiXs,
+                          color: context.colors.foregroundSubtle,
                         ),
-                        const SizedBox(height: 4),
+                      ),
+                      if (wModels.isNotEmpty) ...[
+                        const SizedBox(height: 10),
                         Text(
-                          '${_gran == _HeatGran.cumulative ? '本周 ' : ''}${agg.turns} 轮 · ${agg.tools} 次工具调用',
+                          '模型用量',
                           style: TextStyle(
                             fontSize: AppType.uiXs,
-                            color: context.colors.foregroundSubtle,
+                            color: context.colors.foregroundSubtlest,
                           ),
                         ),
-                        if (wModels.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Text(
-                            '模型用量',
-                            style: TextStyle(
-                              fontSize: AppType.uiXs,
-                              color: context.colors.foregroundSubtlest,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          for (var i = 0; i < wModels.length; i++)
-                            Padding(
-                              padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          context.charts.series[i %
-                                              context.charts.series.length],
-                                      shape: BoxShape.circle,
-                                    ),
+                        const SizedBox(height: 4),
+                        for (var i = 0; i < wModels.length; i++)
+                          Padding(
+                            padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: context.charts.series[
+                                        i % context.charts.series.length],
+                                    shape: BoxShape.circle,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      wModels[i].name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: AppType.uiXs,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    formatTokens(wModels[i].tokens),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    wModels[i].name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: AppType.uiXs,
-                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  formatTokens(wModels[i].tokens),
+                                  style: const TextStyle(
+                                    fontSize: AppType.uiXs,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
-                        ],
+                          ),
                       ],
-                    ),
-                  );
-                },
-              ),
+                    ],
+                  ),
+                );
+              }),
             ] else if (_gran != _HeatGran.daily)
               Text(
                 '点击格子查看当周明细',

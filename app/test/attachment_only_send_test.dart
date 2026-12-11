@@ -356,6 +356,31 @@ void main() {
     ConversationPage.debugPickFiles = null;
   });
 
+  testWidgets('附件上限 10：一次选 11 个只接入前 10 个，第 11 个有明确提示', (
+    tester,
+  ) async {
+    ConversationPage.debugPickFiles = () async => [
+      for (var i = 0; i < 11; i++) _FakePlatformFile('file-$i.txt'),
+    ];
+    final app = _Pf6App(draftStore: _MemDraftStore());
+    await tester.pumpWidget(_host(app, 's1'));
+    await _pump(tester);
+
+    await _pickDemoAttachment(tester);
+
+    expect(
+      find.textContaining('file-9.txt'),
+      findsOneWidget,
+      reason: '第 10 个允许接入（官方 4.2.0 上限）',
+    );
+    expect(
+      find.textContaining('file-10.txt'),
+      findsNothing,
+      reason: '第 11 个不得进入待发送区',
+    );
+    expect(find.text('最多 10 个附件'), findsOneWidget);
+  });
+
   testWidgets('语音可用时空正文+附件：主按钮为发送箭头，点按发出纯附件且不触发语音，移除后恢复麦克风', (
     tester,
   ) async {

@@ -15,6 +15,7 @@ void main() {
     expect(formatDurationMs(2520000), '42 min');
     expect(formatDurationMs(3723000), '1 hr 2 min');
     expect(formatBillingCycle('monthly'), 'Monthly');
+    expect(formatBillingCycle('one_time'), 'One-time');
     expect(tr('重置${tr('5 小时')}？'), 'Reset 5 hours?');
     expect(
       L10n.resolvedLocale == 'en-US'

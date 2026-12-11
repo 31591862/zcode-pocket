@@ -2,14 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
 
+import '../core/conversation_status_projection.dart';
 import '../core/localized_text.dart';
 import '../core/l10n.dart';
+import '../core/official_account_quota.dart' show extractStartPlanWindows;
 import '../core/payload_guard.dart';
 import '../core/theme.dart';
 import '../core/usage_format.dart';
-import '../state/app_state_scope.dart';
 import '../transport/conversation.dart';
-import 'top_notice.dart';
+import 'coding_plan_reset.dart';
+import 'conversation_composer.dart';
+import 'conversation_status_capsules.dart';
 
 class ContextDetailsCard extends StatelessWidget {
   final ConversationState state;
@@ -17,6 +20,10 @@ class ContextDetailsCard extends StatelessWidget {
   final bool entitlementLoading;
   final Map<String, dynamic>? resetStatus;
   final Future<void> Function(String resetType)? onUseReset;
+
+  /// 核销请求在飞：入口按钮禁用并转圈——核销不可撤回，在飞期间再点
+  /// 一次确认会带新幂等键多扣一张机会。
+  final bool resetUseInFlight;
   final List<Map>? cachedBreakdown;
 
   /// 压缩上下文动作（compact-command-1：官方 contextUsage 压缩按钮
@@ -25,12 +32,23 @@ class ContextDetailsCard extends StatelessWidget {
 
   /// ① 上下文组成下钻（早前批次）：null=无 sessionId 不显示入口。
   final VoidCallback? onDrillDown;
+
+  /// 当前模型所在套餐的档位（官方 provider id 口径）：`start-plan` 按 Start
+  /// Plan 的余额桶画「今日余额」，其余按 Coding Plan 四档画「剩余额度」。
+  /// null＝当前模型不在套餐 provider 上（自定义 API）：额度拿不到时不出声。
+  final String? planKind;
+
+  /// 额度快照拉取失败（页面按退避自动重试）：拿不到额度时据此给一句原因。
+  final bool entitlementFailed;
   const ContextDetailsCard({
     required this.state,
     this.entitlement,
     this.entitlementLoading = false,
+    this.planKind,
+    this.entitlementFailed = false,
     this.resetStatus,
     this.onUseReset,
+    this.resetUseInFlight = false,
     this.cachedBreakdown,
     this.onCompact,
     this.onDrillDown,
@@ -90,47 +108,84 @@ class ContextDetailsCard extends StatelessWidget {
       final mcp = entitlement?['mcpQuota'];
       return mcp is Map ? mcp['aggregate'] : null;
     }();
-    // 验收①：命名对齐桌面（5小时额度）；重置时间仅 5 小时档展示且
-    // 裸时间不带「重置」前缀（桌面同款）；工具/MCP 的时间留用量页。
-    final quotaCards =
-        <
-            ({
-              String label,
-              Map<String, dynamic>? limit,
-              bool showReset,
-              Color color,
-            })
-          >[
-            (
-              label: '5小时额度',
-              limit: findQuotaLimit(
-                limits,
-                tokenKind: true,
-                unit: 3,
-                number: 5,
+    // 2026-12-06 对齐官方悬停卡四档：补上此前漏画的**每周**档；工具调用取
+    // 每月那条；进度条配色跟官方走（5 小时 chart-1、每周 chart-2、工具
+    // chart-3、MCP chart-5；用量页与速览同日统一到同一档）。数值与重置时间
+    // 也按官方：数值用前景色（此前染成分类色——浅色橙 ≈3.0:1、紫 ≈3.3:1，
+    // 深色紫 ≈3.0:1，不达正文门槛），重置时间小一号次级色（与数值同色同重时
+    // 会被读成当前时间）。重置时间只跟在带时间意义的档位后面、裸时间不带
+    // 「重置」前缀（桌面同款）；工具/MCP 的时间留用量页（用户拍板维持）。
+    // Start Plan 则按模型分组的余额桶画「今日余额」——此前只认 Coding Plan
+    // 的档位，Start Plan 会话整段额度从不出现。
+    final series = context.charts.series;
+    final fiveHour = findQuotaLimit(
+      limits,
+      tokenKind: true,
+      unit: 3,
+      number: 5,
+    );
+    final weekly = findQuotaLimit(limits, tokenKind: true, unit: 6);
+    final toolLimit = monthlyToolQuotaLimit(limits);
+    // 重置时间跟在名称后面：当日只给时分，非当日给日期＋时分（2026-12-07
+    // 用户真机验收拍板显示到几点几分；此前非当日只给日期）。
+    String resetTextOf(Map<String, dynamic>? limit) =>
+        formatResetTime(limit?['nextResetTime']);
+    final quotaRows = planKind == 'start-plan'
+        ? [
+            for (final w in extractStartPlanWindows(entitlement))
+              (
+                label: w.label,
+                percent: w.remainingPercent,
+                resetText: w.resetText,
+                color: context.colors.success,
               ),
-              showReset: true,
-              color: context.charts.series[0],
-            ),
-            (
-              label: '工具调用',
-              limit: findQuotaLimit(limits, tokenKind: false),
-              showReset: false,
-              color: context.charts.series[1],
-            ),
-            (
-              label: 'ZCode MCP',
-              limit: mcpAggregate is Map
-                  ? mcpAggregate.cast<String, dynamic>()
-                  : null,
-              showReset: false,
-              color: context.charts.series[2],
-            ),
           ]
-          ..removeWhere((c) => c.limit == null);
-    // 重置机会（官方 getCodingPlanResetStatus；FIVE_HOUR 与徽标展示对齐）
-    final resetAvail =
-        listOf(resetStatus?['availableFiveHourResets'])?.length ?? 0;
+        : <({String label, double? percent, String resetText,
+              Color color,
+            })>[
+            if (fiveHour != null)
+              (
+                label: '5 小时',
+                percent: quotaRemainingOrNull(fiveHour),
+                resetText: resetTextOf(fiveHour),
+                color: series[0],
+              ),
+            if (weekly != null)
+              (
+                label: '每周',
+                percent: quotaRemainingOrNull(weekly),
+                resetText: resetTextOf(weekly),
+                color: series[1],
+              ),
+            if (toolLimit != null)
+              (
+                label: '工具调用',
+                percent: quotaRemainingOrNull(toolLimit),
+                resetText: '',
+                color: series[2],
+              ),
+            if (mcpAggregate is Map)
+              (
+                label: 'ZCode MCP',
+                percent: quotaRemainingOrNull(
+                  mcpAggregate.cast<String, dynamic>(),
+                ),
+                resetText: '',
+                color: series[4],
+              ),
+          ];
+    // 套餐额度拿不到时说一句原因（官方 unavailableMessage 四档）；当前
+    // 模型不在套餐 provider 上时没有「套餐额度」可言，不出声。
+    final reason = '${entitlement?['unavailableReason'] ?? ''}'.trim();
+    final String? quotaHint =
+        planKind == null || entitlementLoading || quotaRows.isNotEmpty
+        ? null
+        : reason.isNotEmpty
+        ? planQuotaUnavailableHint(reason)
+        : (entitlementFailed ? tr('额度获取失败，稍后自动重试') : null);
+    // 重置机会（官方 getCodingPlanResetStatus；FIVE_HOUR 与徽标展示对齐）。
+    // 只计未过期的：卡片没有周期刷新，机会到期后不得继续显示为可用。
+    final resetAvail = usableResetCountIn(resetStatus, 'FIVE_HOUR', DateTime.now());
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
@@ -323,34 +378,67 @@ class ContextDetailsCard extends StatelessWidget {
                 ],
               ),
             ],
-            // 剩余额度（entitlement）
-            if (quotaCards.isNotEmpty) ...[
+            // 剩余额度（entitlement）：Coding Plan 四档／Start Plan 余额桶
+            if (quotaRows.isNotEmpty || quotaHint != null) ...[
               const SizedBox(height: 12),
-              const Text(
-                '剩余额度',
-                style: TextStyle(
+              Text(
+                planKind == 'start-plan' ? tr('今日余额') : tr('剩余额度'),
+                style: const TextStyle(
                   fontSize: AppType.uiSm,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 6),
-              for (final c in quotaCards) ...[
+              // 拿不到额度时标题仍在、原因放标题下——只剩一行灰字像卡片脚注。
+              if (quotaRows.isEmpty)
+                Padding(
+                  key: const ValueKey('quota-unavailable-hint'),
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    quotaHint!,
+                    style: TextStyle(
+                      fontSize: AppType.uiSm,
+                      color: context.colors.foregroundSubtle,
+                    ),
+                  ),
+                ),
+              for (final c in quotaRows) ...[
                 Padding(
                   padding: const EdgeInsets.only(top: 6, bottom: 2),
                   child: Row(
                     children: [
+                      // 重置时间跟在名称后面（小一号次级色），百分比独占右缘：
+                      // 带不带重置时间，四行百分比都成一条直线（2026-12-06
+                      // 用户拍板；此前时间跟在数值后面，数值右缘参差）。
                       Expanded(
-                        child: Text(
-                          c.label,
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: tr(c.label)),
+                              if (c.resetText.isNotEmpty)
+                                TextSpan(
+                                  text: ' · ${c.resetText}',
+                                  style: TextStyle(
+                                    fontSize: AppType.uiXs,
+                                    fontWeight: FontWeight.w400,
+                                    color: context.colors.foregroundSubtle,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          translate: false,
                           style: const TextStyle(fontSize: AppType.uiSm),
                         ),
                       ),
+                      // 一律一位小数（设计定稿）；拿不到数值显示「--」。
                       Text(
-                        '${quotaRemainingPercent(c.limit).toStringAsFixed(0)}%'
-                        '${c.showReset ? ' · ${formatResetTime(c.limit?['nextResetTime'])}' : ''}',
+                        c.percent == null
+                            ? '--'
+                            : '${formatQuotaPercent(c.percent)}%',
+                        translate: false,
                         style: TextStyle(
                           fontSize: AppType.uiSm,
-                          color: c.color,
+                          color: context.colors.foreground,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -360,7 +448,7 @@ class ContextDetailsCard extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(2),
                   child: LinearProgressIndicator(
-                    value: quotaRemainingPercent(c.limit) / 100,
+                    value: (c.percent ?? 0) / 100,
                     minHeight: 3,
                     backgroundColor: context.colors.sidebar,
                     valueColor: AlwaysStoppedAnimation(c.color),
@@ -374,21 +462,52 @@ class ContextDetailsCard extends StatelessWidget {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          '${tr('🎁 可重置额度')} ×$resetAvail',
-                          style: TextStyle(
-                            fontSize: AppType.uiSm,
-                            color: context.colors.interactionAskForeground,
-                          ),
+                        child: Row(
+                          children: [
+                            // 与用量页徽标同一个图标；emoji 在部分机型缺字形显示成方块。
+                            Icon(
+                              Icons.redeem_outlined,
+                              size: 14,
+                              color: context.colors.interactionAskForeground,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                '${tr('可重置额度')} ×$resetAvail',
+                                style: TextStyle(
+                                  fontSize: AppType.uiSm,
+                                  color: context.colors.interactionAskForeground,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       TextButton.icon(
-                        onPressed: () => onUseReset!('FIVE_HOUR'),
-                        icon: const Icon(Icons.replay, size: 14),
-                        label: Text(tr('重置5小时额度')),
+                        onPressed: resetUseInFlight
+                            ? null
+                            : () => onUseReset!('FIVE_HOUR'),
+                        icon: resetUseInFlight
+                            ? SizedBox(
+                                width: 14,
+                                height: 14,
+                                // 进度环不跟按钮前景色走，须显式指定——否则是
+                                // 主题前景色，与同排的蓝色文字不齐。
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: context.colors.interactionAskForeground,
+                                ),
+                              )
+                            : const Icon(Icons.replay, size: 14),
+                        label: Text(tr(resetUseInFlight ? '重置中…' : '重置5小时额度')),
                         style: TextButton.styleFrom(
                           foregroundColor:
                               context.colors.interactionAskForeground,
+                          // 在飞是「进行中」不是「不可用」：保持原色，不用
+                          // 禁用态的浅灰（浅色模式下几乎读不出来）。
+                          disabledForegroundColor: resetUseInFlight
+                              ? context.colors.interactionAskForeground
+                              : null,
                           visualDensity: VisualDensity.compact,
                         ),
                       ),
@@ -413,135 +532,162 @@ class ContextDetailsCard extends StatelessWidget {
   }
 }
 
+/// 文件改动状态胶囊所需的投影；完整 header 仍由会话页用于详情弹层。
+typedef ConversationFileChangesStatus = ({
+  int files,
+  int additions,
+  int deletions,
+  bool reverted,
+  bool discontinuous,
+});
+
+/// 输入侧状态胶囊区：Goal／Todo／文件改动／Activity 同排。
+/// 上下文（2026-12-11 用户拍板）不再放胶囊——与输入栏状态环重复；
+/// 权限模式与计划标记在 InputBar，长进度条只留在上下文详情卡。
+/// 排版（2026-12-12 用户拍板）：胶囊不足一行时整组居中对齐；超出可
+/// 视宽度时仍整行横向滚动（居中对齐不会吞掉两侧可达性）。
 class InfoRow extends StatelessWidget {
   final ConversationState state;
-  final String? sessionId;
+  final ConversationFileChangesStatus? fileChanges;
+  final GoalStatusProjection? goal;
+  final TodoStatusProjection? todo;
+  final ActivityStatusProjection? activity;
+  final VoidCallback? onFileChangesTap;
+  final VoidCallback? onGoalTap;
+  final VoidCallback? onTodoTap;
+  final VoidCallback? onActivityTap;
 
-  // 2026-11-28 用户拍板：权限档/计划改为输入栏「+」后的纯图标按钮
-  // （InputBar.modeIcon / planEnabled），本行只保留用量仪表+压缩入口。
-  const InfoRow({required this.state, this.sessionId});
+  const InfoRow({
+    super.key,
+    required this.state,
+    this.fileChanges,
+    this.goal,
+    this.todo,
+    this.activity,
+    this.onFileChangesTap,
+    this.onGoalTap,
+    this.onTodoTap,
+    this.onActivityTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final usage = state.usage;
+    final c = context.colors;
 
-    final cw = usage?['contextWindow'];
+    final pills = <Widget>[
+      if (goal case final projection?)
+        GoalStatusCapsule(
+          projection: projection,
+          onTap: onGoalTap ?? () {},
+        ),
+      if (todo case final projection?)
+        TodoStatusCapsule(
+          projection: projection,
+          onTap: onTodoTap ?? () {},
+        ),
+      if (fileChanges case final changes?)
+        Tooltip(
+          message: tr('${changes.files} 个文件变更'),
+          child: ToolbarPill(
+          key: const ValueKey('latest-file-changes-entry'),
+          icon: Icons.difference_outlined,
+          iconColor: c.foregroundSubtle,
+          label: MediaQuery.sizeOf(context).width < 600
+              ? ''
+              : '${changes.files} 个文件变更',
+          outlined: true,
+          onTap: onFileChangesTap,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (changes.reverted) ...[
+                Text(
+                  fileRewindUndoneLabel(),
+                  key: const ValueKey('latest-file-changes-reverted'),
+                  translate: false,
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(fontSize: AppType.uiXs, color: c.warning),
+                ),
+                const SizedBox(width: 5),
+              ],
+              if (changes.discontinuous) ...[
+                Icon(
+                  Icons.info_outline,
+                  size: 13,
+                  color: c.warning,
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  '独立修改片段',
+                  key: const ValueKey('latest-file-changes-discontinuous'),
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(fontSize: AppType.uiXs, color: c.warning),
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                '+${changes.additions}',
+                translate: false,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: AppType.uiXs,
+                  fontWeight: FontWeight.w600,
+                  color: c.diffAdded,
+                ),
+              ),
+              const SizedBox(width: 3),
+              Text(
+                '-${changes.deletions}',
+                translate: false,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: AppType.uiXs,
+                  fontWeight: FontWeight.w600,
+                  color: c.diffRemoved,
+                ),
+              ),
+            ],
+          ),
+          ),
+        ),
+      if (activity case final projection? when projection.isVisible)
+        ActivityStatusCapsule(
+          projection: projection,
+          onTap: onActivityTap ?? () {},
+        ),
+    ];
 
-    // 数字守卫：usedTokens 缺失而
-    // maxTokens>0 时旧 used! 空断言崩整页 build；与同文件
-    // ContextDetailsCard 对齐走 payload_guard（缺字段/畸形形态按 0 兜底）。
-    final used = numOf(cw is Map ? cw['usedTokens'] : null) ?? 0;
-
-    final max = numOf(cw is Map ? cw['maxTokens'] : null) ?? 0;
-
-    final hasUsage = max > 0;
-
-    final ratio = hasUsage ? (used / max).clamp(0.0, 1.0) : 0.0;
-
-    final warn = ratio > 0.85;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
-
-      child: Row(
-        children: [
-          // 2026-10-22 用户反馈改回：用量仪表（进度条+数字）留在本行，
-
-          // 与压缩入口、模式药丸同排（输入卡内嵌方案撤销）——进度条
-
-          // 占满剩余宽度（验收② 2026-10-18 无右坠空白），空态常驻占位。
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-
-              child: LinearProgressIndicator(
-                value: ratio,
-
-                minHeight: 4,
-
-                backgroundColor: context.colors.sidebar,
-
-                valueColor: AlwaysStoppedAnimation(
-                  warn ? context.colors.warning : context.colors.linkBlue,
-                ),
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+      child: SizedBox(
+        width: double.infinity,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            key: const ValueKey('status-capsules-scroll'),
+            scrollDirection: Axis.horizontal,
+            // 横滑容器给孩子的约束是无限宽：用 minWidth 撑到可视宽度，
+            // Row 再把剩余空间按 center 分配——胶囊少时居中，多时按内容
+            // 宽度从左侧排布并可横滑。
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: constraints.hasBoundedWidth
+                    ? constraints.maxWidth
+                    : 0,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < pills.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    pills[i],
+                  ],
+                ],
               ),
             ),
           ),
-
-          const SizedBox(width: 6),
-
-          Text(
-            hasUsage
-                ? '${_fmtK(used.toInt())}/${_fmtK(max.toInt())}'
-                : '0/1000k',
-
-            style: TextStyle(
-              fontSize: AppType.uiSm,
-
-              color: warn
-                  ? context.colors.warning
-                  : context.colors.foregroundSubtlest,
-            ),
-          ),
-
-          if (hasUsage && sessionId != null) ...[
-            // 速赢#1（WR）：compact 入口（桌面 contextUsage 菜单同款语义）。
-
-            if (sessionId != null)
-              SizedBox(
-                width: 26,
-                height: 26,
-                child: IconButton(
-                  key: const ValueKey('compact-entry'),
-                  padding: EdgeInsets.zero,
-                  iconSize: 13,
-                  icon: Icon(
-                    Icons.compress,
-                    color: context.colors.foregroundSubtlest,
-                  ),
-                  tooltip: tr('压缩上下文'),
-                  onPressed: () async {
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (dialogContext) => AlertDialog(
-                        title: const Text('压缩上下文？'),
-                        content: const Text(
-                          '将把当前对话历史压缩为摘要以释放上下文空间。'
-                          '压缩后早期消息的原文不再可用。',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pop(dialogContext, false),
-                            child: const Text('取消'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(dialogContext, true),
-                            child: const Text('压缩'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (ok != true) return;
-                    try {
-                      await AppStateScope.of(context).compact(sessionId!);
-                      TopNotice.show(
-                        message: '已发起上下文压缩',
-                        duration: Duration(seconds: 2),
-                      );
-                    } catch (e) {
-                      TopNotice.show(message: '压缩失败：$e');
-                    }
-                  },
-                ),
-              ),
-            const SizedBox(width: 6),
-          ],
-        ],
+        ),
       ),
     );
   }
-
-  static String _fmtK(int tokens) => tokens >= 1000
-      ? '${(tokens / 1000).toStringAsFixed(tokens >= 100000 ? 0 : 1)}k'
-      : '$tokens';
 }

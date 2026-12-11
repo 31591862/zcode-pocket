@@ -3105,6 +3105,7 @@ class AppState extends ChangeNotifier {
     Map<String, dynamic> target,
     String newText, {
     String? workspaceMode,
+    String? replacementKind,
   }) async {
     final conv = _conv;
     if (conv == null) throw StateError('no active computer');
@@ -3113,6 +3114,7 @@ class AppState extends ChangeNotifier {
       target,
       newText,
       workspaceMode: workspaceMode,
+      replacementKind: replacementKind,
     );
   }
 
@@ -3152,6 +3154,43 @@ class AppState extends ChangeNotifier {
       attachmentIndex: attachmentIndex,
     );
     return (bytes: r.bytes, mediaType: r.mediaType);
+  }
+
+  /// Agent 对话内 PDF 卡片的 Host 文件读取，不经过用户附件授权链。
+  Future<List<Map<String, dynamic>>> hostCheckFilesExist(
+    List<String> paths,
+  ) async {
+    final conv = _conv;
+    if (conv == null) throw StateError('未连接电脑');
+    return conv.hostCheckFilesExist(paths);
+  }
+
+  Future<Map<String, dynamic>?> hostFileStat(String path) async {
+    final conv = _conv;
+    if (conv == null) throw StateError('未连接电脑');
+    return conv.hostFileStat(path);
+  }
+
+  Future<Uint8List> hostFileReadRange(
+    String path, {
+    required int offset,
+    required int length,
+  }) async {
+    final conv = _conv;
+    if (conv == null) throw StateError('未连接电脑');
+    return conv.hostFileReadRange(path, offset: offset, length: length);
+  }
+
+  Future<Uint8List> hostFileLegacyPreview(String path, int maxBytes) async {
+    final conv = _conv;
+    if (conv == null) throw StateError('未连接电脑');
+    return conv.hostFileLegacyPreview(path, maxBytes);
+  }
+
+  Future<String?> hostHomePath() async {
+    final conv = _conv;
+    if (conv == null) return null;
+    return conv.hostHomePath();
   }
 
   /// @文件 候选（file.searchWorkspaceFiles）。

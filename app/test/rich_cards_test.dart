@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zcode_pocket/core/attachment_preview.dart';
 import 'package:zcode_pocket/core/theme.dart';
 import 'package:zcode_pocket/state/app_state.dart';
 import 'package:zcode_pocket/state/app_state_scope.dart';
@@ -80,7 +81,8 @@ List<LinearProgressIndicator> _progressBars(WidgetTester tester) => tester
     )
     .toList();
 
-/// #10：附件读取计数桩（断言视频/PDF 不发起 attachmentRead）。
+/// #10：附件读取计数桩（视频/Office 与大文件不发起 attachmentRead）。
+/// 文本与 PDF 预览的读取载荷见 attachment_text_pdf_preview_test。
 class _AttachCountApp extends _RowsApp {
   _AttachCountApp(super.rows);
   int readCalls = 0;
@@ -376,7 +378,7 @@ void main() {
   });
 
   group('附件预览与行操作门控（#10/#11）', () {
-    testWidgets('视频/PDF 附件：前置提示且不发起读取（死代码修复）',
+    testWidgets('视频附件：前置提示且不发起读取（PDF 已另行支持预览）',
         (tester) async {
       final app = _AttachCountApp([
         {
@@ -385,7 +387,7 @@ void main() {
           'text': '看视频',
           'entityId': 'e1',
           'attachments': [
-            {'fileName': 'demo.mp4', 'mime': 'video/mp4', 'ref': 'r1'},
+            {'fileName': 'demo.mp4', 'mime': 'video/mp4', 'bytes': 100, 'ref': 'r1'},
           ],
         },
         {'rowId': 2, 'kind': 'turnHeader', 'state': 'completedSuccess'},
@@ -399,10 +401,69 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('attachment-r1')));
       await _pump(tester, 6);
-      expect(find.textContaining('视频/PDF 预览排在后续版本'), findsOneWidget,
-          reason: '专用提示不再被 previewable 分支挡住');
-      expect(app.readCalls, 0, reason: '视频/PDF 不发起整包 attachmentRead');
+      expect(find.textContaining('视频与 Office 文件暂不支持预览'), findsOneWidget,
+          reason: '手机没有视频渲染器，明确提示到电脑端');
+      expect(app.readCalls, 0, reason: '视频不发起整包 attachmentRead');
       expect(find.textContaining('附件读取失败'), findsNothing);
+    });
+
+    testWidgets('Markdown 附件：此前只提示不支持，现在精确读取后预览', (
+      tester,
+    ) async {
+      final app = _AttachCountApp([
+        {
+          'rowId': 1,
+          'kind': 'userInput',
+          'text': '看文档',
+          'entityId': 'e1',
+          'attachments': [
+            {'fileName': 'notes.md', 'mime': 'text/markdown', 'bytes': 100, 'ref': 'r1'},
+          ],
+        },
+        {'rowId': 2, 'kind': 'turnHeader', 'state': 'completedSuccess'},
+        {'rowId': 3, 'kind': 'assistantText', 'state': 'complete', 'text': '好'},
+      ]);
+      await tester.pumpWidget(_host(
+        app,
+        const ConversationPage(sessionId: 'a1', title: '附件'),
+      ));
+      await _pump(tester);
+
+      await tester.tap(find.byKey(const ValueKey('attachment-r1')));
+      await _pump(tester, 6);
+      expect(app.readCalls, 1, reason: '文本类已进官方预览授权面');
+      expect(find.textContaining('该附件类型不支持预览'), findsNothing);
+    });
+
+    testWidgets('大文本附件：超过阈值时先提示，不发起读取', (tester) async {
+      final app = _AttachCountApp([
+        {
+          'rowId': 1,
+          'kind': 'userInput',
+          'text': '看文档',
+          'entityId': 'e1',
+          'attachments': [
+            {
+              'fileName': 'large.json',
+              'mime': 'application/json',
+              'bytes': kAttachmentTextPreviewMaxBytes + 1,
+              'ref': 'r1',
+            },
+          ],
+        },
+        {'rowId': 2, 'kind': 'turnHeader', 'state': 'completedSuccess'},
+        {'rowId': 3, 'kind': 'assistantText', 'state': 'complete', 'text': '好'},
+      ]);
+      await tester.pumpWidget(_host(
+        app,
+        const ConversationPage(sessionId: 'a1', title: '附件'),
+      ));
+      await _pump(tester);
+
+      await tester.tap(find.byKey(const ValueKey('attachment-r1')));
+      await _pump(tester, 6);
+      expect(find.textContaining('超过 512KiB'), findsOneWidget);
+      expect(app.readCalls, 0);
     });
 
     testWidgets('缺 entityId 的助手行禁用「重试这轮」（#11 门控）',

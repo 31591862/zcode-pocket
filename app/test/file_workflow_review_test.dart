@@ -8,6 +8,7 @@ import 'package:zcode_pocket/state/app_state.dart';
 import 'package:zcode_pocket/state/app_state_scope.dart';
 import 'package:zcode_pocket/transport/conversation.dart';
 import 'package:zcode_pocket/ui/conversation_file_summary_card.dart';
+import 'package:zcode_pocket/ui/conversation_composer_meta.dart';
 import 'package:zcode_pocket/ui/conversation_page.dart';
 import 'package:zcode_pocket/ui/diff_viewer_page.dart';
 import 'package:zcode_pocket/ui/workflow_runs_page.dart';
@@ -104,10 +105,20 @@ class _Pf11App extends AppState {
   }
 }
 
+String _fileCapsuleTooltip(WidgetTester tester) => tester
+    .widget<Tooltip>(
+      find.ancestor(
+        of: find.byKey(const ValueKey('latest-file-changes-entry')),
+        matching: find.byType(Tooltip),
+      ),
+    )
+    .message ?? '';
+
 Map<String, dynamic> _snapshotFrame({
   Map<String, dynamic>? latestFileChanges,
   bool includeKey = true,
   List<Map<String, dynamic>>? window,
+  Map<String, dynamic>? contextWindow,
   int toSeq = 5,
 }) => {
   'toSeq': toSeq,
@@ -118,6 +129,8 @@ Map<String, dynamic> _snapshotFrame({
       'revision': toSeq,
       'title': '文件改动审查',
       'control': const {'phase': 'completed'},
+      if (contextWindow != null)
+        'usage': {'contextWindow': contextWindow},
       if (includeKey) 'latestFileChanges': latestFileChanges,
       'rows': {
         'firstRowId': 1,
@@ -370,7 +383,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
 
-      // 入口不在 AppBar 内（避免挤占会话顶栏），而在正文下方信息条之上
+      // 入口不在 AppBar 内（避免挤占会话顶栏），而在正文下方状态胶囊行内。
       final entry = find.byKey(const ValueKey('latest-file-changes-entry'));
       expect(entry, findsOneWidget);
       expect(
@@ -378,6 +391,13 @@ void main() {
         findsNothing,
         reason: '常驻入口不得挤占会话顶栏',
       );
+      // 输入侧状态区已胶囊化：文件改动与上下文／模式同属一行，
+      // 不再在 InfoRow 上方另叠一张整行卡。
+      expect(
+        find.descendant(of: find.byType(InfoRow), matching: entry),
+        findsOneWidget,
+      );
+      expect(_fileCapsuleTooltip(tester), '2 个文件变更');
       expect(
         find.byKey(const ValueKey('latest-file-changes-discontinuous')),
         findsOneWidget,
@@ -760,6 +780,61 @@ void main() {
       ver.dispose();
     });
 
+    testWidgets('消息内本轮改动卡与输入侧文件胶囊同屏各司其职', (tester) async {
+      tester.view.physicalSize = const Size(375, 806);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final header = _latestHeader(rowId: 2, discontinuous: false);
+      final st = ConversationState();
+      st.applyFrame(
+        _snapshotFrame(
+          latestFileChanges: header,
+          window: [
+            {
+              'rowId': 1,
+              'kind': 'userInput',
+              'turnId': 't1',
+              'entityId': 'u-1',
+              'text': '修改这三个文件',
+            },
+            header,
+            {
+              'rowId': 3,
+              'kind': 'assistantText',
+              'turnId': 't1',
+              'entityId': 'a-1',
+              'state': 'complete',
+              'text': '已完成修改。',
+            },
+          ],
+          toSeq: 3,
+        ),
+        onGap: () {},
+      );
+      await tester.pumpWidget(
+        AppStateScope(
+          app: _Pf11App(_Pf11Sub(st)),
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: const ConversationPage(sessionId: 's-pf11', title: '文件改动审查'),
+          ),
+        ),
+      );
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // 消息卡负责本轮 Diff／撤销；胶囊负责常驻审查。
+      expect(find.byType(FileSummaryCard), findsOneWidget);
+      expect(find.text('2 个文件已更改'), findsOneWidget);
+      expect(_fileCapsuleTooltip(tester), '2 个文件变更');
+      final entry = find.byKey(const ValueKey('latest-file-changes-entry'));
+      expect(entry, findsOneWidget);
+      expect(find.descendant(of: find.byType(InfoRow), matching: entry), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('长会话上滑离底后打开/关闭常驻入口不回底', (tester) async {
       tester.view.physicalSize = const Size(375, 806);
       tester.view.devicePixelRatio = 1.0;
@@ -859,6 +934,7 @@ void main() {
         st.applyFrame(
           _snapshotFrame(
             latestFileChanges: _latestHeader(discontinuous: cfg.discont),
+            contextWindow: const {'usedTokens': 259000, 'maxTokens': 500000},
             toSeq: 5,
           ),
           onGap: () {},
@@ -892,7 +968,7 @@ void main() {
         }
 
         if (cfg.locale == 'en-US') {
-          expect(find.text('2 files changed'), findsOneWidget);
+          expect(_fileCapsuleTooltip(tester), '2 files changed');
           expect(find.textContaining('Separate edits'), findsOneWidget);
         }
         await snapWithRealFonts(tester, cfg.name);

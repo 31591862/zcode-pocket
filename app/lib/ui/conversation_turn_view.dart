@@ -12,6 +12,7 @@ import 'conversation_session_opener.dart';
 import 'conversation_tool_tiles.dart';
 import 'motion.dart';
 import 'turn_model.dart';
+import 'assistant_pdf_preview_cards.dart';
 import 'workflow_runs_page.dart';
 
 class TurnBar extends StatefulWidget {
@@ -60,6 +61,9 @@ class TurnBar extends StatefulWidget {
   final bool searchIncludeReasoning;
   final ConversationSessionOpener openSession;
   final void Function(bool collapsed)? onLiveCollapsedChanged;
+  final AssistantPdfPreviewCache? pdfPreviewCache;
+  final String? workspacePath;
+  final String logEpoch;
 
   const TurnBar({
     this.sessionId,
@@ -84,6 +88,9 @@ class TurnBar extends StatefulWidget {
     this.searchIncludeReasoning = false,
     required this.openSession,
     this.onLiveCollapsedChanged,
+    this.pdfPreviewCache,
+    this.workspacePath,
+    this.logEpoch = '',
   });
 
   @override
@@ -230,6 +237,33 @@ class TurnBarState extends State<TurnBar> {
     return '${two(t.hour)}:${two(t.minute)}';
   }
 
+  AssistantText _assistantText({
+    required Map<String, dynamic> row,
+    required bool latest,
+    double verticalPadding = 6,
+  }) {
+    final work = widget.work;
+    final state = '${row['state'] ?? ''}';
+    final terminal = state == 'complete' || state == 'interrupted';
+    return AssistantText(
+      text: '${row['text'] ?? ''}',
+      streaming: state == 'streaming',
+      verticalPadding: verticalPadding,
+      sessionId: widget.sessionId,
+      header: work.header,
+      pdfPreviewText: latest && terminal ? work.assistantPreviewText : null,
+      showPdfCards: latest &&
+          terminal &&
+          work.assistantPreviewAnchorRowId == intOf(row['rowId']),
+      pdfPreviewCache: widget.pdfPreviewCache,
+      workspacePath: widget.workspacePath,
+      logEpoch: widget.logEpoch,
+      searchQuery: widget.searchQuery,
+      searchUseRegex: widget.searchUseRegex,
+      searchCompiledRegex: widget.searchCompiledRegex,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final work = widget.work;
@@ -372,15 +406,10 @@ class TurnBarState extends State<TurnBar> {
                 rowId: intOf(vt['rowId']),
                 activeRowId: widget.searchTargetRowId,
                 targetKey: widget.searchTargetKey,
-                child: AssistantText(
-                  text: '${vt['text'] ?? ''}',
-                  streaming: vt['state'] == 'streaming',
+                child: _assistantText(
+                  row: vt,
+                  latest: true,
                   verticalPadding: 0,
-                  sessionId: widget.sessionId,
-                  header: work.header,
-                  searchQuery: widget.searchQuery,
-                  searchUseRegex: widget.searchUseRegex,
-                  searchCompiledRegex: widget.searchCompiledRegex,
                 ),
               ),
             ),
@@ -539,14 +568,9 @@ class TurnBarState extends State<TurnBar> {
                           rowId: intOf(row['rowId']),
                           activeRowId: widget.searchTargetRowId,
                           targetKey: widget.searchTargetKey,
-                          child: AssistantText(
-                            text: '${row['text'] ?? ''}',
-                            streaming: row['state'] == 'streaming',
-                            sessionId: widget.sessionId,
-                            header: work.header,
-                            searchQuery: widget.searchQuery,
-                            searchUseRegex: widget.searchUseRegex,
-                            searchCompiledRegex: widget.searchCompiledRegex,
+                          child: _assistantText(
+                            row: row,
+                            latest: unitIdx == lastTextUnitIdx,
                           ),
                         ),
                         // 轮尾操作行（条件与旧分支一致）：中断/失败轮不出

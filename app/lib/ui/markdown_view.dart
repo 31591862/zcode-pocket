@@ -9,6 +9,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 
 import '../core/code_highlight.dart';
+import '../core/assistant_preview_cards.dart';
 import '../core/theme.dart';
 import 'app_widgets.dart';
 import 'top_notice.dart';
@@ -121,38 +122,75 @@ Widget reanchoringEditableTextToolbar(
       AdaptiveTextSelectionToolbar.editableText(editableTextState: state),
 );
 
-/// 本地路径链接预处理（早期反馈②b）：agent 回复常带
-/// `[文件名](G:\path with space\文件.txt)`——路径含空格/反斜杠不是
-/// 合法 CommonMark 目标，渲染器会原样输出。预处理把本地路径
-/// 百分号编码成可解析链接，再由 a: 样式渲染为绿色文件名（桌面观感）。
-final _localLinkRe = RegExp(
-  r'\[([^\]\n]+)\]\(([A-Za-z]:\\[^)\n]*|/[^\s)][^)\n]*)\)',
+/// Markdown 本地路径链接预处理：绝对路径保持既有绿色文件链接；
+/// 有 PDF 回调时，相对路径、`~/`、`file://` 与裸文件名也编码为可点链接。
+final _fileLinkRe = RegExp(
+  r'\[([^\]\n]+)\]\((<[^>\n]*>|(?:[^()\n]|\([^()\n]*\))+)\)',
 );
 
-String _encodeSegment(String s) => s.replaceAllMapped(_localLinkRe, (m) {
-  final label = m.group(1)!;
-  final path = m.group(2)!;
-  // 契约：href 为百分号编码形态（含 %5C 反斜杠），解码在 onTapLink。
-  return '[$label](${Uri.encodeFull(path)})';
-});
-
-String _encodeLocalLinks(String data) {
-  // 围栏代码块与行内码内的路径不做改写（内容保真）。
-  final blocks = data.split('```');
-  final out = <String>[];
-  for (var i = 0; i < blocks.length; i++) {
-    if (i.isOdd) {
-      out.add(blocks[i]);
-      continue;
-    }
-    final spans = blocks[i].split('`');
-    final seg = <String>[];
-    for (var j = 0; j < spans.length; j++) {
-      seg.add(j.isEven ? _encodeSegment(spans[j]) : spans[j]);
-    }
-    out.add(seg.join('`'));
+String _linkTarget(String source) {
+  var href = source.trim();
+  if (href.startsWith('<')) {
+    final end = href.indexOf('>');
+    if (end > 0) href = href.substring(1, end);
+  } else {
+    final titled = RegExp(r'''^(\S+)\s+(?:"[^"]*"|'[^']*')$''')
+        .firstMatch(href);
+    if (titled != null) href = titled.group(1)!;
   }
-  return out.join('```');
+  return href;
+}
+
+bool _isAbsoluteLocalPath(String path) =>
+    RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path) || path.startsWith('/');
+
+bool _isNetworkPath(String path) {
+  if (RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path)) return false;
+  return RegExp(r'^[A-Za-z][A-Za-z\d+.-]*:').hasMatch(path) &&
+      !path.toLowerCase().startsWith('file:');
+}
+
+bool _isPdfTarget(String path) =>
+    !_isNetworkPath(path) && isAssistantPdfFilePath(path);
+
+String _encodeSegment(String segment, bool includePdfLinks) =>
+    segment.replaceAllMapped(_fileLinkRe, (match) {
+      final label = match.group(1)!;
+      final path = _linkTarget(match.group(2)!);
+      if (!_isAbsoluteLocalPath(path) &&
+          !(includePdfLinks && _isPdfTarget(path))) {
+        return match.group(0)!;
+      }
+      final encoded = Uri.encodeFull(path)
+          .replaceAllMapped(
+            RegExp(r'%25([0-9A-Fa-f]{2})'),
+            (match) => '%${match.group(1)!.toUpperCase()}',
+          )
+          .replaceAll('(', '%28')
+          .replaceAll(')', '%29');
+      return '[$label]($encoded)';
+    });
+
+String _encodeLocalLinks(String data, {required bool includePdfLinks}) {
+  final codeRanges = assistantMarkdownCodeRanges(data);
+  if (codeRanges.isEmpty) {
+    return _encodeSegment(data, includePdfLinks);
+  }
+  final out = <String>[];
+  var cursor = 0;
+  for (final range in codeRanges) {
+    if (range[0] > cursor) {
+      out.add(
+        _encodeSegment(data.substring(cursor, range[0]), includePdfLinks),
+      );
+    }
+    out.add(data.substring(range[0], range[1]));
+    cursor = range[1];
+  }
+  if (cursor < data.length) {
+    out.add(_encodeSegment(data.substring(cursor), includePdfLinks));
+  }
+  return out.join();
 }
 
 /// 助手消息 markdown 渲染（阶段 1：基础排版；2026-11-04 换 flutter_markdown_plus）+
@@ -175,6 +213,8 @@ class MarkdownView extends StatelessWidget {
   /// includeLineSpacing 盒会把字体上下不对称放大（选区上下留白不均）。
   /// 每条消息独立 SelectionArea：流式消息自身重建不影响其他消息的选区。
   final bool selectable;
+  /// Agent PDF 文件链接；缺省保持本地链接既有的无响应行为。
+  final Future<void> Function(String path)? onOpenPdf;
 
   const MarkdownView({
     super.key,
@@ -182,6 +222,7 @@ class MarkdownView extends StatelessWidget {
     this.streaming = false,
     this.codeHighlightEnabled = true,
     this.selectable = true,
+    this.onOpenPdf,
   });
 
   @override
@@ -210,7 +251,7 @@ class MarkdownView extends StatelessWidget {
         : const <String, String>{};
     final body = MarkdownBody(
       selectable: false,
-      data: _encodeLocalLinks(data),
+      data: _encodeLocalLinks(data, includePdfLinks: onOpenPdf != null),
       builders: {
         'pre': _PreHighlightBuilder(
           brightness: brightness,
@@ -237,10 +278,12 @@ class MarkdownView extends StatelessWidget {
         } catch (_) {
           decoded = href;
         }
-        final isLocal =
-            RegExp(r'^[A-Za-z]:[\\/]').hasMatch(decoded) ||
-            decoded.startsWith('/');
-        if (isLocal) return;
+        // 本地 PDF：经 Host fileService 直读预览；其余本地路径维持无响应。
+        final localPdf = onOpenPdf != null && _isPdfTarget(decoded);
+        if (_isAbsoluteLocalPath(decoded) || localPdf) {
+          if (localPdf) unawaited(onOpenPdf!(decoded));
+          return;
+        }
         Clipboard.setData(ClipboardData(text: decoded));
         TopNotice.show(
           message: '链接：$decoded',

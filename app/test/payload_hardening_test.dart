@@ -285,14 +285,13 @@ void main() {
             'contextWindow': {'maxTokens': 200000},
           },
         };
-      await tester.pumpWidget(_host(InfoRow(state: state)));
+      await tester.pumpWidget(
+        _host(InfoRow(state: state)),
+      );
       await _pump(tester);
       expect(tester.takeException(), isNull);
-      expect(
-        find.text('0/200k'),
-        findsOneWidget,
-        reason: 'used 缺失按 0 兜底（与 ContextDetailsCard 同款防御）',
-      );
+      expect(find.text('0%'), findsOneWidget,
+          reason: 'used 缺失按 0 兜底，胶囊短读数与详情卡同源');
     });
 
     testWidgets('ContextDetailsCard：usedTokens String 数字与 limits 非 List 不崩', (

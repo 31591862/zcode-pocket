@@ -241,6 +241,8 @@ class Channels {
   /// 修复用——`refresh` 强制桌面端重读内置/账号 Provider 配置。
   static const providerSettings = 'provider-settings';
   static const usageStats = 'usage-stats';
+  /// 官方公开客户端配置（ServiceChannels.ClientConfig，远控白名单内）。
+  static const clientConfig = 'client-config';
   static const codingPlanSubscription = 'coding-plan-subscription';
   static const skills = 'skills';
   static const skillSync = 'skill-sync';

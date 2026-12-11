@@ -815,9 +815,10 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
         await app.switchToTask(task);
       }
     }
-    if (app.workspaceError != null) {
-      throw StateError('工作区切换未完成，请稍后重试');
-    }
+    // 工作区层的人话档原样透出（如「电脑端窗口里没有打开这个工作区」）——
+    // 通用「切换未完成」让用户只会反复重试。
+    final openError = app.workspaceError;
+    if (openError != null) throw StateError(openError);
   }
 
   /// 主页/跨区/搜索行统一长按菜单入口（页面级 context 更长寿）。
@@ -931,9 +932,11 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
         await app.switchToTask(task, keepHomePreview: true);
       }
       if (app.workspaceError != null) {
+        // 会话页已在栈上/右栏：它的等待循环会把工作区层的原因透出到错误态，
+        // 并在目标工作区就绪后原地自动续订——这里不再叠一条相同文案的底部
+        // 提示（此前通用「工作区切换未完成」与页面错误态同屏重复）。首页
+        // 残留预览照旧清掉，返回首页时由首页自己的错误态承接原因。
         app.clearStaleHomePreview();
-        if (!mounted) return;
-        TopNotice.show(message: '工作区切换未完成，请稍后重试');
         return;
       }
       // 跨工作区打开即已读（best-effort+compare-and-clear）。
@@ -4269,7 +4272,8 @@ void _showTaskActions(
       if (ensureContext != null) await ensureContext();
       await op();
     } catch (e) {
-      snack('$failPrefix: $e');
+      // 内部 StateError 的「Bad state:」前缀不裸给用户（会话页同款清洗）。
+      snack('$failPrefix: ${humanizeError(e)}');
     }
   }
 
@@ -4706,7 +4710,7 @@ class _CrossTaskCard extends StatelessWidget {
                   ],
                 ),
                 // （拍板）：工作流运行行（home 窄卡）。
-                // 候选 15 验收 ：未读可见/已读隐藏（同窄卡门）。
+                // 未读可见/已读隐藏（同窄卡门）。
                 if (_cardRuns(task).isNotEmpty &&
                     (task['unreadAt'] != null || task['unread'] == true))
                   WorkflowRunLines(runs: _cardRuns(task)),
@@ -5147,7 +5151,7 @@ class _CompactTaskRow extends StatelessWidget {
                   ],
                 ),
                 // 紧凑行 run 线（官方 TaskWorkflowRunLines compact 对位）。
-                // 候选 15 验收 ：未读可见/已读隐藏。
+                // 未读可见/已读隐藏。
                 if (workflowRuns.isNotEmpty && unread)
                   Padding(
                     padding: const EdgeInsets.only(left: 24),
@@ -5342,7 +5346,7 @@ class _TaskCard extends StatelessWidget {
                   ],
                 ),
                 // （拍板）：工作流运行行（搜索/列表窄卡）。
-                // 候选 15 验收 修正：run 行同样未读可见/已读隐藏
+                // run 行同样未读可见/已读隐藏
                 //（上一轮只门了 preview——真机实锤常驻的是这条 run 线）。
                 if (entry.workflowRuns.isNotEmpty && entry.unread)
                   WorkflowRunLines(runs: entry.workflowRuns),
@@ -5383,7 +5387,7 @@ class _TaskCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  // 候选 13 验收反馈（2026-11-09 用户拍板）：run 摘要预览未读可见、
+                  // run 摘要预览未读可见、
                   // 已读隐藏——si 的 lastAssistantPreview 在会话末尾是
                   // run 行且无后续正文时不会更新，读后仍常驻副行。
                 ] else if ((entry.preview ?? '').isNotEmpty &&
@@ -5865,8 +5869,10 @@ Future<void> showNewTaskSheet(
     if (cancelled) return; // 后台开桥可继续，但不得再擅自进入新会话。
     closeLoading();
     if (!context.mounted) return;
-    if (app.workspaceError != null) {
-      TopNotice.show(message: '工作区切换未完成，请稍后重试');
+    final openError = app.workspaceError;
+    if (openError != null) {
+      // 透出工作区层的具体原因（见 _ensureTaskContext 同款说明）。
+      TopNotice.show(message: openError);
       return;
     }
     final route = openDraftRoute;

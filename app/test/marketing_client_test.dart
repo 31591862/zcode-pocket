@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zcode_pocket/transport/marketing_client.dart';
 import 'package:zcode_pocket/transport/relay_v2.dart' show RelayV2AuthRequired;
 
-/// 营销投放/领取客户端（早前批次）：loopback
+/// 营销投放/领取客户端：loopback
 /// HttpServer 钉协议契约——信封解析（官方 marketingTouch.ts zod 投影）、
 /// claim 数字字符串 code/终态码/文案位置、401/JWT 缺失、上报；3.19.0
 /// 部署版 captcha 接缝——captchaConfig 配置读取（失败关闭）、claim 双
@@ -918,7 +918,7 @@ void main() {
     expect(versions, [MarketingApiClient.touchAppVersion, '1.0.7-test']);
     expect(
       MarketingApiClient.touchAppVersion,
-      '4.1.2',
+      '4.2.0',
       reason: '改值须经官方桌面版本复核（服务端按客户端版本门槛投放）',
     );
   });

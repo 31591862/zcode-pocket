@@ -152,11 +152,36 @@ void main() {
       expect(formatBillingCycle('quarterly'), '按季');
       expect(formatBillingCycle('yearly'), '按年');
     });
+    test('one_time 等一次性枚举 → 人话（不露原始枚举）', () {
+      expect(formatBillingCycle('one_time'), '一次性');
+      expect(formatBillingCycle('ONE_TIME'), '一次性');
+      expect(formatBillingCycle('one-time'), '一次性');
+      expect(formatBillingCycle('one_off'), '一次性');
+    });
     test('未知值原样；空/非字符串 → 空', () {
       expect(formatBillingCycle('weekly'), 'weekly');
       expect(formatBillingCycle(''), '');
       expect(formatBillingCycle(null), '');
       expect(formatBillingCycle(3), '');
+    });
+  });
+
+  group('formatSubscriptionDateTime（ISO string → 本地 yyyy-MM-dd HH:mm）', () {
+    test('带 Z 的 ISO 串转本地到分钟（不露 UTC 原文）', () {
+      const iso = '2026-11-20T15:00:00.000Z';
+      final local = DateTime.parse(iso).toLocal();
+      String two(int v) => v.toString().padLeft(2, '0');
+      expect(
+        formatSubscriptionDateTime(iso),
+        '${local.year}-${two(local.month)}-${two(local.day)} '
+        '${two(local.hour)}:${two(local.minute)}',
+      );
+    });
+    test('毫秒时间戳 / 空值兼容', () {
+      final ms = DateTime(2026, 10, 20, 12, 30).millisecondsSinceEpoch;
+      expect(formatSubscriptionDateTime(ms), startsWith('2026-10-20'));
+      expect(formatSubscriptionDateTime(null), '');
+      expect(formatSubscriptionDateTime(''), '');
     });
   });
 

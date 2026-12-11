@@ -12,6 +12,7 @@ import 'package:zcode_pocket/transport/channel_client.dart';
 import 'package:zcode_pocket/transport/companion_client.dart';
 import 'package:zcode_pocket/transport/conversation.dart';
 import 'package:zcode_pocket/transport/rpc_frame_transport.dart';
+import 'package:zcode_pocket/transport/z_transport.dart' show AccountV2Profile;
 import 'package:zcode_pocket/ui/background_works_page.dart';
 import 'package:zcode_pocket/ui/conversation_message_cells.dart';
 import 'package:zcode_pocket/ui/conversation_page.dart';
@@ -341,12 +342,22 @@ class _Pf10Sub implements ConversationSubscription {
 
 class _Pf10App extends AppState {
   final _Pf10Sub sub;
-  final List<({String sessionId, Map<String, dynamic> target, String newText, String? workspaceMode})>
+  final List<({String sessionId, Map<String, dynamic> target, String newText, String? workspaceMode, String? replacementKind})>
       editCalls = [];
-  dynamic Function(String sessionId, Map<String, dynamic> target, String newText, String? workspaceMode)?
+  dynamic Function(String sessionId, Map<String, dynamic> target, String newText, String? workspaceMode, String? replacementKind)?
       editHandler;
 
-  _Pf10App(this.sub);
+  _Pf10App(this.sub) {
+    // 真实 AppState 会在首次凭据查询时填入 activeProfile；本桩直接固定，
+    // 否则首查迟到的档案会让会话页误判「切电脑」而退出。
+    activeProfile = AccountV2Profile(
+      deviceSid: 'd-pf10',
+      label: '测试电脑',
+      addedAt: _pf10AddedAt,
+    );
+  }
+
+  static final _pf10AddedAt = DateTime(2026, 1, 1);
 
   @override
   LinkPhase get phase => LinkPhase.online;
@@ -363,15 +374,17 @@ class _Pf10App extends AppState {
     Map<String, dynamic> target,
     String newText, {
     String? workspaceMode,
+    String? replacementKind,
   }) async {
     editCalls.add((
       sessionId: sessionId,
       target: target,
       newText: newText,
       workspaceMode: workspaceMode,
+      replacementKind: replacementKind,
     ));
     if (editHandler != null) {
-      return editHandler!(sessionId, target, newText, workspaceMode);
+      return editHandler!(sessionId, target, newText, workspaceMode, replacementKind);
     }
     return {
       'status': 'accepted',
@@ -389,6 +402,8 @@ ConversationState _pf10State({
   bool canRewindFiles = true,
   bool reverted = false,
   String phase = 'completed',
+  List<Map<String, dynamic>> attachments = const [],
+  List<Map<String, dynamic>> conversationQuotes = const [],
 }) {
   return ConversationState()
     ..applySeed(
@@ -409,7 +424,7 @@ ConversationState _pf10State({
             },
             if (canRewindFiles) 'actions': const {'canRewindFiles': true},
           },
-          const {
+          {
             'rowId': 2,
             'kind': 'userInput',
             'turnId': 't1',
@@ -417,6 +432,9 @@ ConversationState _pf10State({
             'text': '修改配置文件',
             'createdAt': 1700000000001,
             'actions': {'canEdit': true, 'editDisposition': 'rewind'},
+            if (attachments.isNotEmpty) 'attachments': attachments,
+            if (conversationQuotes.isNotEmpty)
+              'conversationQuotes': conversationQuotes,
           },
           const {
             'rowId': 3,
@@ -1268,8 +1286,14 @@ void main() {
       await conv.editUserQuery('s-cap', target, 'A');
       await conv.editUserQuery('s-cap', target, 'B', workspaceMode: 'preserve');
       await conv.editUserQuery('s-cap', target, 'C', workspaceMode: 'rewind');
+      await conv.editUserQuery(
+        's-cap',
+        target,
+        '/goal 新目标',
+        replacementKind: 'sendGoalCommand',
+      );
 
-      expect(bridge.channel.sentCommands, hasLength(3));
+      expect(bridge.channel.sentCommands, hasLength(4));
       expect(bridge.channel.sentCommands[0]['payload'], {
         'target': target,
         'newText': 'A',
@@ -1283,6 +1307,11 @@ void main() {
         'newText': 'C',
         'workspaceMode': 'rewind',
       }, reason: 'rewind 正确透传');
+      expect(bridge.channel.sentCommands[3]['payload'], {
+        'target': target,
+        'newText': '/goal 新目标',
+        'replacementKind': 'sendGoalCommand',
+      }, reason: '显式 replacementKind 精确透传，不由 transport 猜类型');
       await sub.dispose();
     });
 
@@ -1625,6 +1654,138 @@ void main() {
       expect(find.text('会话状态已变化，无法回退文件改动'), findsOneWidget);
     });
 
+    testWidgets('编辑重发 replacementKind：普通文本、压缩与 Goal 两种场景', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(375, 806);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final app = _Pf10App(_Pf10Sub(_pf10State(canRewindFiles: false)));
+      await tester.pumpWidget(
+        AppStateScope(
+          app: app,
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: const ConversationPage(sessionId: 's-pf10', title: '编辑重发'),
+          ),
+        ),
+      );
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      Future<void> replaceAndSend(String text) async {
+        // 被本地 Goal 规则拦下时编辑器保持打开、保留草稿（官方 blocked
+        // 语义）：直接在原编辑器里改，不再从消息气泡重新长按。
+        if (find.text('重发').evaluate().isEmpty) {
+          await _openEditDialog(tester);
+        }
+        final field = find.byType(TextField).last;
+        await tester.enterText(field, text);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('重发'));
+        // 等编辑框退出与下一条用户消息重排完成，再发起下一次长按；
+        // 不能用过度 pumpAndSettle 抢在弹层退出动画中找菜单。
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await replaceAndSend('请重新检查这个实现');
+      expect(app.editCalls, hasLength(1));
+      expect(app.editCalls.last.replacementKind, 'sendText');
+
+      await replaceAndSend('/compact');
+      expect(app.editCalls, hasLength(2));
+      expect(app.editCalls.last.replacementKind, 'compact');
+
+      // 原消息是普通文本，但编辑后的新文本是 Goal：按新文本成为新目标，
+      // 不再走「原消息不是 Goal 就当文本」的旧客户端分支。
+      await replaceAndSend('/goal 修复登录问题');
+      expect(app.editCalls, hasLength(3));
+      expect(app.editCalls.last.replacementKind, 'sendGoalCommand');
+      expect(app.editCalls.last.newText, '/goal 修复登录问题');
+
+      // Goal 场景二：pause/clear/show 不允许在这里偷换成新目标或执行。
+      await replaceAndSend('/goal pause');
+      expect(app.editCalls, hasLength(3), reason: '不支持的 Goal 命令不得下发');
+      expect(find.textContaining('此处不支持该 Goal 命令'), findsOneWidget);
+
+      await replaceAndSend('/goal resume');
+      expect(app.editCalls, hasLength(4));
+      expect(app.editCalls.last.replacementKind, 'resumeGoal');
+
+      await replaceAndSend('/goal');
+      expect(app.editCalls, hasLength(4), reason: '空目标不得下发');
+      expect(find.text('请在 /goal 后输入目标内容。'), findsOneWidget);
+    });
+
+    testWidgets('原消息有附件或引用：编辑成命令也按 sendText，与服务端重算一致', (
+      tester,
+    ) async {
+      for (final withQuotes in [false, true]) {
+        tester.view.physicalSize = const Size(375, 806);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        final app = _Pf10App(
+          _Pf10Sub(
+            _pf10State(
+              canRewindFiles: false,
+              attachments: withQuotes
+                  ? const []
+                  : const [
+                      {
+                        'fileName': 'notes.md',
+                        'mime': 'text/markdown',
+                        'bytes': 12,
+                        'ref': 'att-original',
+                      },
+                    ],
+              conversationQuotes: withQuotes
+                  ? const [
+                      {'text': '被引用的原话'},
+                    ]
+                  : const [],
+            ),
+          ),
+        );
+        await tester.pumpWidget(
+          AppStateScope(
+            app: app,
+            child: MaterialApp(
+              key: ValueKey('edit-original-quotes-$withQuotes'),
+              theme: buildAppTheme(),
+              home: const ConversationPage(
+                sessionId: 's-pf10',
+                title: '带附件或引用的编辑',
+              ),
+            ),
+          ),
+        );
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await _openEditDialog(tester);
+        await tester.enterText(
+          find.byType(TextField).last,
+          withQuotes ? '/goal 新目标' : '/compact',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('重发'));
+        await tester.pumpAndSettle();
+
+        expect(app.editCalls, hasLength(1));
+        expect(
+          app.editCalls.single.replacementKind,
+          'sendText',
+          reason: withQuotes
+              ? '原 conversationQuotes 参与重算，不能声明 sendGoalCommand'
+              : '原附件参与重算，不能声明 compact（服务端会 proto.invalidPayload）',
+        );
+      }
+    });
+
     testWidgets('英文模式 editUserQuery 抛错正确译为 Edit failed: 且零缺译', (
       tester,
     ) async {
@@ -1637,7 +1798,7 @@ void main() {
       addTearDown(tester.view.reset);
 
       final app = _Pf10App(_Pf10Sub(_pf10State(canRewindFiles: false)));
-      app.editHandler = (_, _, _, _) => throw StateError('network drop');
+      app.editHandler = (_, _, _, _, _) => throw StateError('network drop');
       await tester.pumpWidget(
         AppStateScope(
           app: app,
@@ -1706,7 +1867,7 @@ void main() {
         addTearDown(L10n.resetForTest);
 
         final app = _Pf10App(_Pf10Sub(_pf10State(canRewindFiles: true)));
-        app.editHandler = (sid, target, text, mode) {
+        app.editHandler = (sid, target, text, mode, replacementKind) {
           if (mode == 'rewind') {
             return {
               'status': 'accepted',

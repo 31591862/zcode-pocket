@@ -10,9 +10,9 @@ import '../core/theme.dart';
 import 'app_widgets.dart' show AppLoading;
 import 'share_flow.dart' show shareBytesAsFile;
 
-/// 工作流 PDF 产物应用内逐页预览页（pdf-preview-collect-1）。
+/// 工作流 PDF 产物与会话 PDF 附件的应用内逐页预览页。
 ///
-/// 借助原生 `companion/pdf`（Android PdfRenderer）按页按需光栅化为 PNG，
+/// 借助原生 `companion/pdf`（Android PdfRenderer／iOS PDFKit）按页按需光栅化为 PNG，
 /// 配合双指缩放、5 页 LRU 缓存与底部翻页条；加密或异常时降级引导系统分享。
 class ArtifactPdfPage extends StatefulWidget {
   final String title;

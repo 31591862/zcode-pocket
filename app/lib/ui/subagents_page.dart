@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../core/l10n.dart' show L10n;
 import '../core/localized_text.dart';
+import '../core/subagent_name_rules.dart';
 
 import '../core/theme.dart';
 import '../state/app_state_scope.dart';
@@ -510,7 +511,8 @@ class _SubagentsPageState extends State<SubagentsPage> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      _snack('保存失败：$e');
+      // 服务端的名称校验错误（英文原文）换成人话，见 subagentSaveFailureText。
+      _snack(subagentSaveFailureText(e));
     }
   }
 
@@ -1783,9 +1785,22 @@ class _AgentEditorSheetState extends State<_AgentEditorSheet> {
   late final _maxTurns = TextEditingController(
     text: '${widget.agent?['maxTurns'] ?? ''}',
   );
-  String? _nameError;
+  // 官方 4.2.0（SubagentsSection.tsx:959-981）：字符错误输入时实时显示；
+  // 长度、保留名错误在点过一次保存后显示。
+  bool _nameSubmitted = false;
   String? _descriptionError;
   String? _promptError;
+
+  /// 名称输入框当前的错误（未翻译的中文源串，显示处过 tr）；null=无错误。
+  String? get _nameError {
+    final name = _name.text.trim();
+    final problem =
+        subagentNameLiveProblem(name) ??
+        (_nameSubmitted ? subagentNameSubmitProblem(name) : null);
+    return problem == null
+        ? null
+        : subagentNameProblemText(problem, name: name);
+  }
 
   /// （WR 对齐）：模型/思考档（官方 SubAgentConfig.modelSelection；
   /// 目录源=当前活跃会话的 getTaskConfigOptions，与模型面板同源）。
@@ -1919,19 +1934,30 @@ class _AgentEditorSheetState extends State<_AgentEditorSheet> {
           const SizedBox(height: 12),
           TextField(
             controller: _name,
+            // 字符错误实时显示：每次输入重算（官方 nameCharactersInvalid）。
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: tr('名称'),
-              errorText: _nameError,
+              errorText: _nameError == null ? null : tr(_nameError!),
+              // 没有错误时常驻规则提示；提示与错误在窄屏都会折行，给足
+              // 行数，不用省略号截断。
+              helperText: tr(kSubagentNameHint),
+              helperMaxLines: 3,
+              errorMaxLines: 3,
               border: const OutlineInputBorder(),
               isDense: true,
             ),
           ),
-          const SizedBox(height: 8),
+          // 名称框下多了一行提示／错误文案，与下一个字段的标签之间要留够
+          // 间距，否则两行小字会被连读成一段（两处复核均报同一问题）。
+          const SizedBox(height: 12),
           TextField(
             controller: _description,
             decoration: InputDecoration(
               labelText: tr('描述（一句话）'),
-              errorText: _descriptionError,
+              errorText: _descriptionError == null
+                  ? null
+                  : tr(_descriptionError!),
               border: const OutlineInputBorder(),
               isDense: true,
             ),
@@ -1942,7 +1968,7 @@ class _AgentEditorSheetState extends State<_AgentEditorSheet> {
             maxLines: 5,
             decoration: InputDecoration(
               labelText: tr('系统提示词'),
-              errorText: _promptError,
+              errorText: _promptError == null ? null : tr(_promptError!),
               border: const OutlineInputBorder(),
               isDense: true,
               alignLabelWithHint: true,
@@ -2046,29 +2072,22 @@ class _AgentEditorSheetState extends State<_AgentEditorSheet> {
               FilledButton(
                 style: tonalFilledStyle(context),
                 onPressed: () {
-                  // 官方校验（SubagentsSection.tsx:929-959）。
+                  // 官方校验（SubagentsSection.tsx:929-959；4.2.0 起保留名
+                  // 两边转小写比较）：名称规则见 core/subagent_name_rules.dart。
+                  // 点过保存后各字段错误由当前值派生，一次把不合规的都标出来。
                   final name = _name.text.trim();
                   final desc = _description.text.trim();
                   final prompt = _systemPrompt.text.trim();
-                  if (name.length < 3 ||
-                      name.length > 50 ||
-                      !RegExp(r'^[a-zA-Z0-9-]+$').hasMatch(name)) {
-                    setState(() => _nameError = '3-50 字符，仅字母/数字/连字符');
-                    return;
-                  }
-                  if (desc.isEmpty) {
-                    setState(() => _descriptionError = '描述不能为空');
-                    return;
-                  }
-                  if (prompt.isEmpty) {
-                    setState(() => _promptError = '系统提示词不能为空');
-                    return;
-                  }
                   setState(() {
-                    _nameError = null;
-                    _descriptionError = null;
-                    _promptError = null;
+                    _nameSubmitted = true;
+                    _descriptionError = desc.isEmpty ? '描述不能为空' : null;
+                    _promptError = prompt.isEmpty ? '系统提示词不能为空' : null;
                   });
+                  if (_nameError != null ||
+                      _descriptionError != null ||
+                      _promptError != null) {
+                    return;
+                  }
                   final maxTurns = int.tryParse(_maxTurns.text.trim());
                   Navigator.pop(context, {
                     'name': name,

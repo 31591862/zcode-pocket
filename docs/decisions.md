@@ -143,6 +143,14 @@ from magic-byte sniffing.
 rather than a direct save; a huge conversation file still costs the agent a
 read+write round-trip. It will be simplified if the official protocol adds a
 general byte channel.
+**Update (v1.1.1)**: PDF is now the exception to "no direct read". The
+desktop's file service answers `stat` and ranged reads, so a PDF that the
+agent references in a reply is fetched on demand — in 256 KiB chunks, only
+after the user taps the card — checked for size, modification time and the
+PDF signature, and rendered in-app (up to 16 MiB; a truncated or changed
+file is never shown). User attachments gained in-app preview for text
+(≤512 KiB) and PDF on the same principle. Other generated files — images,
+spreadsheets, video, Office — still ride the artifact path.
 
 ## 13. Light-first visual system, dark follows the system
 

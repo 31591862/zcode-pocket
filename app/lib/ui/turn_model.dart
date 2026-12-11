@@ -259,6 +259,10 @@ class TurnWork {
   /// 本轮发了轮尾文件卡（操作行改挂卡后——见 closeTurn 的顺序对齐）。
   bool hasSummaryCard = false;
 
+  /// 由 buildChatItems 轮级收尾统一投影；不继承复制文本或计划工具内容。
+  int? assistantPreviewAnchorRowId;
+  String assistantPreviewText = '';
+
   /// 轮级子代理配对（批② 2026-10-25，官方 conversationAssistantWork
   /// Items.ts:203-269 同构）：Agent 工具行 rowId → 配对 subagent 行；
   /// claimed=已并入合并卡的 subagent 行 rowId（渲染时撤销）。guided 切段
@@ -612,6 +616,51 @@ String clipHeadSafe(String s, int max) {
 bool _isLeadSurrogate(int cu) => cu >= 0xD800 && cu <= 0xDBFF;
 bool _isTrailSurrogate(int cu) => cu >= 0xDC00 && cu <= 0xDFFF;
 
+/// Guided 多段的 PDF 卡片仍按整轮而非工作段投影：文本只取真实正文，
+/// 锚点是整轮最后一条终态正文；复制用的 prefixText／计划工具不参与。
+void _finalizeAssistantPdfPreviews(List<ChatItem> items) {
+  final grouped = <Map<String, dynamic>, List<TurnWork>>{};
+  final unheaded = <TurnWork>[];
+  for (final item in items) {
+    if (item is! TurnBarItem) continue;
+    final header = item.work.header;
+    if (header == null) {
+      unheaded.add(item.work);
+    } else {
+      grouped.putIfAbsent(header, () => []).add(item.work);
+    }
+  }
+
+  void finalize(List<TurnWork> works) {
+    final texts = <String>[];
+    Map<String, dynamic>? latestText;
+    for (final work in works) {
+      for (final row in work.work) {
+        if (row['kind'] != 'assistantText') continue;
+        final text = '${row['text'] ?? ''}';
+        if (text.trim().isEmpty) continue;
+        texts.add(text);
+        latestText = row;
+      }
+    }
+    final latestState = '${latestText?['state'] ?? ''}';
+    final terminal = latestState == 'complete' || latestState == 'interrupted';
+    final anchor = terminal ? intOf(latestText?['rowId']) : null;
+    final text = texts.join('\n\n');
+    for (final work in works) {
+      work.assistantPreviewAnchorRowId = anchor;
+      work.assistantPreviewText = text;
+    }
+  }
+
+  for (final works in grouped.values) {
+    finalize(works);
+  }
+  for (final work in unheaded) {
+    finalize([work]);
+  }
+}
+
 /// 行序列 → 渲染条目序列（纯函数）。
 /// 数字/Map 字段守卫读取统一走 core/payload_guard（批C 组3
 /// 铺满：zod 保证 number，但服务端形态漂移（String 数字）会打断整页
@@ -832,6 +881,7 @@ List<ChatItem> buildChatItems(List<Map<String, dynamic>> rows) {
     }
   }
   closeTurn();
+  _finalizeAssistantPdfPreviews(items);
   pairSubagentRowsForTurnItems(items);
   return items;
 }

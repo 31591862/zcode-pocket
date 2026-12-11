@@ -20,6 +20,7 @@ class WhatsNewHighlight {
     required this.description,
     this.lightImageAsset,
     this.darkImageAsset,
+    this.imageAspectRatio,
   });
 
   /// 图标语义键（'usage' | 'workflow' | 'vision' | 'order' | 'settings' | 'window'
@@ -29,6 +30,9 @@ class WhatsNewHighlight {
   final String description;
   final String? lightImageAsset;
   final String? darkImageAsset;
+
+  /// 配图卡的宽高比（750 宽素材为 width / height），避免短图被限高容器撑出空带。
+  final double? imageAspectRatio;
 
   bool get hasScreenshot =>
       (lightImageAsset != null && lightImageAsset!.isNotEmpty) ||
@@ -54,56 +58,59 @@ class WhatsNewRelease {
 
 /// 当前随包发布的版本更新说明（发下一版时替换为新版本内容与精选截图）。
 const WhatsNewRelease kCurrentWhatsNew = WhatsNewRelease(
-  version: '1.1.0',
-  headline: 'iOS 版（实验性）、文件改动审查入口与子智能体模型三态',
+  version: '1.1.1',
+  headline: '完整输入侧状态区、Agent PDF 预览与桌面 4.2.0 适配',
   highlights: [
     WhatsNewHighlight(
-      iconName: 'ios',
-      title: 'iOS 版（实验性）',
+      iconName: 'diff',
+      title: '完整输入侧状态区',
       description:
-          '上游自 1.1.0 起提供 iOS 实验版（未签名 IPA，需用自己的 Apple ID 签名安装；后台不保持连接、没有应用内更新）。本 fork 目前只在 Android 上构建与验证，iOS 版未在本 fork 验证，此处仅说明代码已同步上游。',
+          'Goal、Todo、Activity、文件改动与上下文合并为同一行胶囊：目标可暂停/恢复，计划与活动可下钻，上下文保留详情与压缩入口。权限模式移到输入框 + 号旁，以图标和角标展示；窄屏可横滑，不再堆长进度条和整行文件卡。',
+      lightImageAsset: 'assets/whats_new/status_capsules_light.webp',
+      darkImageAsset: 'assets/whats_new/status_capsules_dark.webp',
+      imageAspectRatio: 750 / 222,
+    ),
+    WhatsNewHighlight(
+      iconName: 'vision',
+      title: '普通对话 Agent PDF 预览',
+      description:
+          'Agent 在普通回复中生成或引用 PDF 时，正文文件名和下方文件卡都可直接点开预览，不再显示原始引用标记，也不走 Workflow 或下载。支持相对路径、~/、中文与空格；文件缺失、变化、超限或损坏都有明确提示。',
+      lightImageAsset: 'assets/whats_new/agent_pdf_preview_light.webp',
+      darkImageAsset: 'assets/whats_new/agent_pdf_preview_dark.webp',
+      imageAspectRatio: 750 / 540,
     ),
     WhatsNewHighlight(
       iconName: 'diff',
-      title: '会话页常驻「最新一轮文件改动」入口',
+      title: '文本与 PDF 附件预览',
       description:
-          '有文件变更的会话，输入框上方常驻一条紧凑的文件改动入口：点开即可查看本轮改了哪些文件与具体差异，多轮对话期间随时可查，长会话也不再因此跳回底部。需桌面端 4.1.2 及以上；更早的桌面端不显示该入口。',
-      lightImageAsset: 'assets/whats_new/file_changes_entry_light.webp',
-      darkImageAsset: 'assets/whats_new/file_changes_entry_dark.webp',
-    ),
-    WhatsNewHighlight(
-      iconName: 'agents',
-      title: '内置子智能体模型三态',
-      description:
-          '设置 →「子智能体」里，内置的 general-purpose 与 Explore 可选「默认（自动匹配）／跟随主模型／指定模型」，与桌面端保持同步，不再误清桌面端设定的跟随状态。「跟随主模型」需桌面端 4.1.2 及以上。',
-      lightImageAsset: 'assets/whats_new/subagent_tri_state_light.webp',
-      darkImageAsset: 'assets/whats_new/subagent_tri_state_dark.webp',
-    ),
-    WhatsNewHighlight(
-      iconName: 'rewind',
-      title: '编辑重发可选同步回退文件改动',
-      description:
-          '编辑历史提问并重发时，可按需勾选同步回退该轮之后 AI 修改的文件：默认保留文件，勾选后需二次确认。若服务端检测到外部修改而拦截回退，会说明原因，可直接改选「保留文件并重发」，或带着已输入的内容回到编辑框。桌面端 4.0.0 起支持。',
-    ),
-    WhatsNewHighlight(
-      iconName: 'workflow',
-      title: '并行工作流阶段进度与「停驻」状态',
-      description:
-          '工作流运行详情页顶部新增并行阶段概览：当前阶段、已完成与失败数量、分阶段明细，随运行实时更新。子智能体列表与后台工作页可显示「停驻」状态，与持续运行清晰区分。停驻状态需桌面端 4.1.2 及以上。',
-      lightImageAsset: 'assets/whats_new/workflow_phases_light.webp',
-      darkImageAsset: 'assets/whats_new/workflow_phases_dark.webp',
+          'Markdown、JSON、代码、日志等文本附件可滚动阅读、选择复制和分享；PDF 附件在应用内逐页预览、缩放、翻页和分享。文本超过 512KiB、PDF 超过 16MB 不整包读取；Android 使用系统渲染器，iOS 新增 PDFKit。',
+      lightImageAsset: 'assets/whats_new/attachment_pdf_preview_light.webp',
+      darkImageAsset: 'assets/whats_new/attachment_pdf_preview_dark.webp',
+      imageAspectRatio: 750 / 520,
     ),
     WhatsNewHighlight(
       iconName: 'gift',
-      title: '官方福利功能总开关（默认关闭）',
+      title: '加油包与额度提醒（桌面 4.2.0）',
       description:
-          '设置 →「福利中心」新增「官方福利功能」总开关，默认关闭：未开启时不展示福利领取入口（含首页抽屉的领取卡），也不会发起任何官方福利查询或领取请求；可随时按需开启。订阅用量查询不受影响。',
+          '用量页与速览显示加油包余量、包数和到期时间；会话页区分额度偏低、耗尽与自动使用加油包。额度名称统一为官方口径，补团队套餐卡与 Start Plan 今日余额；百分比保留一位小数，重置时间显示到几点几分。',
+    ),
+    WhatsNewHighlight(
+      iconName: 'fix',
+      title: '工作区与账号连接修复',
+      description:
+          '桌面标签页开着但未激活时，手机改为带项目意图让桌面现场打开，不再反复重发并重新加载；无法自动打开时降慢档重试并说明原因。切当前账号、电脑未开、无可接电脑与电脑端已换账号等场景都有明确反馈。',
+    ),
+    WhatsNewHighlight(
+      iconName: 'agents',
+      title: '桌面 4.2.0 适配',
+      description:
+          '单次消息附件上限提高到 10 个；编辑重发不再误触发压缩或改错 Goal；子智能体非法名称就地提示，与内置名称重名时保存前拦截，不再只显示英文错误。',
     ),
     WhatsNewHighlight(
       iconName: 'fix',
       title: '修复与细节',
       description:
-          '只带附件不输文字也能直接发送（输入栏右侧自动切换为发送按钮）；子智能体列表翻页与刷新不再丢条目，管理页修复误显示开关、菜单缺失与整页转圈；修复特定时序下会话状态回退、带附件新建任务失败后没有去留提示，以及英文界面的若干细节。',
+          '重置额度修复请求编号、超时核对、防连点与申领冷却；额度缺值、团队账号缓存、多账号首载与 Start Plan 显示问题一并修复。Agent PDF 还处理了畸形引用、中文 %20 路径、旧桌面边界与校验等待期闪烁。',
     ),
   ],
 );
