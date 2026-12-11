@@ -1516,6 +1516,7 @@ class AppState extends ChangeNotifier {
     deviceMidProvider: uiPrefs.ensureDeviceMid,
     localeProvider: () => L10n.resolvedLocale,
     appVersionProvider: _readAppVersionNameOrDefault,
+    desktopVersionProvider: () => desktopAppVersion ?? '',
     platformProvider: companionPlatformName,
     originProvider: relayV2DefaultOrigin,
     enabledProvider: () => uiPrefs.welfareEnabled,
@@ -1593,6 +1594,7 @@ class AppState extends ChangeNotifier {
         deviceMidProvider: uiPrefs.ensureDeviceMid,
         localeProvider: () => L10n.resolvedLocale,
         appVersionProvider: _readAppVersionNameOrDefault,
+        desktopVersionProvider: () => desktopAppVersion ?? '',
         platformProvider: companionPlatformName,
         osNameProvider: _operatingSystemName,
         osVersionProvider: () async {

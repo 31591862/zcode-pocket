@@ -75,6 +75,7 @@ class MarketingController extends ChangeNotifier {
   final Future<String> Function() deviceMidProvider;
   final String Function() localeProvider;
   final Future<String> Function() appVersionProvider;
+  final String Function()? desktopVersionProvider;
   final String Function() platformProvider;
   final Uri Function() originProvider;
   final bool Function()? enabledProvider;
@@ -98,6 +99,7 @@ class MarketingController extends ChangeNotifier {
     required this.deviceMidProvider,
     required this.localeProvider,
     required this.appVersionProvider,
+    this.desktopVersionProvider,
     required this.platformProvider,
     required this.originProvider,
     this.enabledProvider,
@@ -767,6 +769,7 @@ class MarketingController extends ChangeNotifier {
       deviceMid: await deviceMidProvider(),
       locale: _normalizeLocale(localeProvider()),
       appVersion: await appVersionProvider(),
+      desktopVersion: desktopVersionProvider?.call(),
       platform: platformProvider(),
       // 领取请求的来源头设备事实；系统版本串与真机验证成功的
       // 形态一致=`<系统名> <Platform.operatingSystemVersion>`。

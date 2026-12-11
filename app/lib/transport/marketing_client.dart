@@ -57,6 +57,9 @@ class MarketingApiClient {
   /// 维护：取值跟随官方桌面当前版本（4.0.0 真机实证可过，4.1.2 安装包
   /// 契约复核一致并已跟进——真机发包后复核福利投放与领取）；官方桌面
   /// 大版本更新后在更新评估里复核是否需要跟进，改值有测试钉住。
+  ///
+  /// 运行时优先用调用方注入的实时桌面版本（[desktopVersion]）；本常量是
+  /// 「桌面版本未知」（未连接/旧桌面无 bootstrap 字段）时的兜底。
   static const touchAppVersion = '4.1.2';
 
   /// 验证码配置端点只接受桌面平台枚举（android 实测 400/code=3001，
@@ -93,8 +96,14 @@ class MarketingApiClient {
   final String locale;
 
   /// 本应用版本号：只用于领取请求的 `User-Agent: ZCodePocket/<版本>`；
-  /// `X-ZCode-App-Version` 上报的是 [touchAppVersion]。
+  /// `X-ZCode-App-Version` 上报的是客户端版本串（见 [_clientVersion]）。
   final String appVersion;
+
+  /// 桌面端实时版本（如 4.2.0）。官方投放按客户端版本门槛分发——抽屉卡
+  /// 一直上报实时桌面版本；福利中心此前写死 [touchAppVersion]，桌面升级
+  /// 后会被门槛挡掉（2026-12-11 诊断：桌面 4.2.0 而中心报 4.1.2）。
+  /// 注入后覆盖常量；未知时回落 [touchAppVersion]。
+  final String? desktopVersion;
 
   /// 平台标识，照实上报系统名（`android`／`ios`；不伪称架构）。
   final String platform;
@@ -114,6 +123,12 @@ class MarketingApiClient {
   io.HttpClient get _client =>
       _httpClient ??= (io.HttpClient()..connectionTimeout = timeout);
 
+  /// 投放/领取上报的客户端版本串：优先实时桌面版本，未知回落常量。
+  String get _clientVersion {
+    final v = desktopVersion?.trim();
+    return (v == null || v.isEmpty) ? touchAppVersion : v;
+  }
+
   /// 投放查询序号（官方 bootRequestSeq 语义：进程启动内单调递增——
   /// 模块级而非实例级；控制器每次拉取新建客户端实例，实例级会让 seq
   /// 恒归零失去防抖意义）。
@@ -128,6 +143,7 @@ class MarketingApiClient {
     required this.deviceMid,
     this.locale = 'zh-CN',
     this.appVersion = '0.0.0',
+    this.desktopVersion,
     this.platform = 'android',
     this.osName = 'android',
     this.osVersion = 'unknown',
@@ -409,7 +425,7 @@ class MarketingApiClient {
         req.headers.set('X-Client-Language', locale);
         req.headers.set(
           'X-ZCode-App-Version',
-          path == touchPath ? touchAppVersion : appVersion,
+          path == touchPath ? _clientVersion : appVersion,
         );
       }
       extraHeaders?.forEach(req.headers.set);
@@ -471,7 +487,7 @@ class MarketingApiClient {
     );
     req.headers.set('HTTP-Referer', endpointOrigin);
     req.headers.set('X-Title', 'ZCodePocket@$os');
-    req.headers.set('X-ZCode-App-Version', touchAppVersion);
+    req.headers.set('X-ZCode-App-Version', _clientVersion);
     req.headers.set('X-Platform', sanitizeMarketingHeaderValue(platform));
     req.headers.set('X-Client-Language', locale);
     req.headers.set(

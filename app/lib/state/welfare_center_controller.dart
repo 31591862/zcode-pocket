@@ -161,6 +161,7 @@ class WelfareCenterController extends ChangeNotifier {
     required this.deviceMidProvider,
     required this.localeProvider,
     required this.appVersionProvider,
+    this.desktopVersionProvider,
     required this.platformProvider,
     this.notifyStore,
     this.notifyStoreProvider,
@@ -192,6 +193,10 @@ class WelfareCenterController extends ChangeNotifier {
   final Future<String> Function() deviceMidProvider;
   final String Function() localeProvider;
   final Future<String> Function() appVersionProvider;
+
+  /// 桌面端实时版本（官方投放按客户端版本门槛分发）；未知时回落
+  /// [MarketingApiClient.touchAppVersion]（2026-12-11 对齐抽屉卡）。
+  final String Function()? desktopVersionProvider;
   final String Function() platformProvider;
   final String Function()? osNameProvider;
   final Future<String> Function()? osVersionProvider;
@@ -1176,6 +1181,7 @@ class WelfareCenterController extends ChangeNotifier {
       deviceMid: await deviceMidProvider(),
       locale: _normalizeLocale(localeProvider()),
       appVersion: await appVersionProvider(),
+      desktopVersion: desktopVersionProvider?.call(),
       platform: platformProvider(),
       osName: osName,
       osVersion: '$osName $osVer',

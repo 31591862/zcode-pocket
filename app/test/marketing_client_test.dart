@@ -923,6 +923,41 @@ void main() {
     );
   });
 
+  test('实时桌面版本覆盖投放/领取版本串（2026-12-11 版本对齐）', () async {
+    final versions = <String?>[];
+    final server = await _serve((req, body) {
+      versions.add(req.headers.value('X-ZCode-App-Version'));
+      if (req.uri.path == '/api/v1/marketing/touch') {
+        return _json({
+          'code': 0,
+          'data': {'server_time': 1, 'language': 'zh-CN', 'deliveries': []},
+        });
+      }
+      return _json({
+        'code': 0,
+        'msg': 'ok',
+        'data': {
+          'plan': {'plan_id': 'p'},
+        },
+      });
+    });
+    final client = MarketingApiClient(
+      origin: server,
+      jwtProvider: _jwtOk,
+      deviceMid: '0f0b9ee9-3b1c-4a4e-9d2f-6d7c8f9a0b1c',
+      desktopVersion: '4.2.0',
+      locale: 'zh-CN',
+      timeout: const Duration(seconds: 5),
+    );
+    await client.touch();
+    await client.claim('p', captchaVerifyParam: 'proof-test');
+    expect(
+      versions,
+      ['4.2.0', '4.2.0'],
+      reason: '投放与领取都跟随实时桌面版本（与抽屉卡同口径）',
+    );
+  });
+
   test('claim 请求头=真机验证成功的形态：验证头＋完整来源头，身份字段照实', () async {
     HttpRequest? hit;
     final server = await _serve((req, body) {
