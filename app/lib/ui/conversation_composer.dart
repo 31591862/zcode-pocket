@@ -143,6 +143,11 @@ class InputBar extends StatelessWidget {
   /// 点按行为（有附件不得再落入语音）。
   final bool hasAttachments;
 
+  /// 输入卡上方的灰带高度。默认 6；会话页上方挂着状态胶囊区时传 0——
+  /// 胶囊区自己带上下 6dp 内距，避免胶囊底部与输入卡之间叠成 12dp
+  /// （2026-12-12 用户反馈：底部间距比上部大太多）。
+  final double topGap;
+
   /// 语音输入入口（null=不可用）：发送键**长按**触发（2026-10-22 用户
   /// 拍板：语音键收起腾位给状态点——独立语音键退役）。
   final VoidCallback? onVoice;
@@ -194,6 +199,7 @@ class InputBar extends StatelessWidget {
     this.onModeTap,
     this.attachmentsBar,
     this.hasAttachments = false,
+    this.topGap = 6,
     this.onVoice,
     this.statusColor,
     this.statusProgress,
@@ -220,7 +226,7 @@ class InputBar extends StatelessWidget {
         child: Padding(
           // 视觉轮（2026-10-17 真机+视觉评审）：白卡浮层质感——纯白底+
           // 大圆角+柔和投影（对齐官方桌面浮层语言），外边距留呼吸感。
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+          padding: EdgeInsets.fromLTRB(12, topGap, 12, 8),
           child: Container(
             decoration: BoxDecoration(
               // Paseo 参考（2026-10-23 用户拍板）：输入卡底深色降一档

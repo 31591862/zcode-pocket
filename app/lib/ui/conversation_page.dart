@@ -7566,6 +7566,10 @@ class _ConversationPageState extends State<ConversationPage>
                 focusNode: _inputFocusNode,
                 running: running,
                 sending: _sending,
+                // 状态胶囊区在场时其自身内距已含上下 6dp（2026-12-12 用户
+                // 反馈：胶囊底部到输入卡的间距比上部大太多）；此时输入卡
+                // 不再叠 6dp 上距，两段视觉间距对齐。
+                topGap: (state != null || _cachePreview != null) ? 0 : 6,
                 // 上游 1.0.8 history-first U5：运行时门控只认活订阅——
                 // 缓存预渲（effState 回落）携带的陈旧 runtimeInitialization
                 // 不得禁发（离线队列本可受理；与 _sendText 拦截同源同判）。

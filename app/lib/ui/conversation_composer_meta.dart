@@ -658,7 +658,10 @@ class InfoRow extends StatelessWidget {
     ];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+      // 上下 6dp 对称（2026-12-12 用户反馈：此前 2/6 且输入卡自带
+      // 6dp 上距，胶囊底部视觉间距是上部的 6 倍）。会话页在胶囊区
+      // 存在时把 InputBar.topGap 传 0，总间距即上下各 6dp。
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: SizedBox(
         width: double.infinity,
         child: LayoutBuilder(
