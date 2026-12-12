@@ -407,7 +407,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('⑦ 模型药丸只显图标+思考档，不显模型名（2026-12-09 拍板）', (tester) async {
+  testWidgets('模型药丸只显图标+思考档，不显模型名（2026-12-09 拍板）', (tester) async {
     await tester.pumpWidget(
       _host(
         _ModelRowsApp(),

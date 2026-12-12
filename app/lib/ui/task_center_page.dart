@@ -1910,12 +1910,12 @@ class _HomeDrawerState extends State<_HomeDrawer> {
                 child: _TaskHomeView(
                   onOpen: (task) =>
                       _closeThen(context, () => widget.onOpenTask(task)),
-                  // 长按任务菜单（批⑤ 补线）：抽屉扁平行与主页行同权
+                  // 长按任务菜单（后续补充）：抽屉扁平行与主页行同权
                   // ——此前抽屉实例漏传，长按无反应（用户实测）。
                   onLongPress: widget.onTaskMenu,
                   now: widget.now,
                   stale: widget.stale,
-                  // 恒用紧凑行（批⑤ 用户反馈：抽屉白卡内再嵌白底
+                  // 恒用紧凑行（用户反馈：抽屉白卡内再嵌白底
                   // 边框卡=卡中卡割裂感；扁平单行才是设置卡同款
                   // inset list 观感，宽窄档统一）。
                   compact: true,
@@ -1977,7 +1977,7 @@ class _HomeDrawerState extends State<_HomeDrawer> {
                 ),
               ]),
             ),
-            // ── 新建任务（批⑤ 2026-11-17 用户拍板：账号与项目之间；
+            // ── 新建任务（2026-11-17 设计定稿：账号与项目之间；
             // FAB 已退役，全档唯一常驻新建入口）。
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -1991,7 +1991,7 @@ class _HomeDrawerState extends State<_HomeDrawer> {
             ),
             // ── 项目面板（列表与头卡包进同一块白卡）。展开态占满
             // 中部剩余高；收起态由 Spacer 顶底——图标工具栏**永久钉在
-            // 抽屉底部**（批⑤ 用户反馈：收起时上浮不好看）。
+            // 抽屉底部**（用户反馈：收起时上浮不好看）。
             if (_projectsExpanded)
               Expanded(
                 child: Padding(

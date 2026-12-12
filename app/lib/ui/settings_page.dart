@@ -346,7 +346,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   MaterialPageRoute(builder: (_) => const SubagentsPage()),
                 ),
               ),
-              // 模型设置（2026-12-10 用户拍板 P1+P2）：供应商/API Key/模型
+              // 模型设置（2026-12-10 设计定稿，一期与二期）：供应商/API Key/模型
               // 启停与连通性，走官方 provider-settings 通道（与桌面「模型
               // 设置」页同一条 RPC）。
               ListTile(

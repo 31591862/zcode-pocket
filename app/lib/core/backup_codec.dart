@@ -12,7 +12,7 @@
 ///   cipher: 'AES-256-GCM', nonce(b64), mac(b64), ciphertext(b64) }
 /// ```
 /// payload（加密前 JSON）：accounts/lastUsed/profiles/activeDeviceSid/
-/// prefs/drafts/sendQueue——结构校验归 DeviceBackupService，本层只管
+/// 偏好、草稿与发送队列——结构校验归 DeviceBackupService，本层只管
 /// 密封与开箱。
 library;
 

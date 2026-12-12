@@ -9,7 +9,7 @@ import '../transport/provider_settings_client.dart';
 import 'settings_style.dart';
 import 'top_notice.dart';
 
-/// 模型设置（2026-12-10 用户拍板，P1+P2）：供应商与模型管理。
+/// 模型设置（2026-12-10 设计定稿，一期与二期）：供应商与模型管理。
 ///
 /// 数据与写入全部走官方 `provider-settings` 通道（远程 RPC v1 契约，
 /// 与桌面端「模型设置」页同一条 RPC）：

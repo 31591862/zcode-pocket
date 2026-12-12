@@ -461,9 +461,8 @@ class InputBar extends StatelessWidget {
                             : Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  // 运行中+有文字：只显示发送键（批⑥
-                                  // 2026-11-18 用户拍板"输入框有文字时
-                                  // 不显示停止按钮"）——描边停止键退役；
+                                  // 运行中+有文字：只显示发送键（2026-11-18
+                                  // 设计定稿：输入框有文字时不显示停止按钮）——描边停止键退役；
                                   // 停止诉求=清空文字（大停止键回归）。
                                   SizedBox(
                                     width: 36,

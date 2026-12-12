@@ -61,7 +61,7 @@ class _CompactBridge implements BridgeSession {
 }
 
 /// live 订阅替身（2026-11-22 夹具修复）：用量卡渲染门要求 state 非空
-///（批⑥ 悬浮卡改造），仅 readSessionCache 的旧夹具永远看不到卡。
+///（悬浮卡改造），仅 readSessionCache 的旧夹具永远看不到卡。
 class _CompactSub implements ConversationSubscription {
   _CompactSub(this.sessionId) {
     state.applySeed(

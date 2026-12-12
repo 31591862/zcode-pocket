@@ -6776,7 +6776,7 @@ class _ConversationPageState extends State<ConversationPage>
                         // live state 尚未就绪时列表已是缓存渲染，用户上滑
                         // 翻读后没箭头回不了底（真机实锤「展开之后没有
                         // 一键到底」的主场景）。
-                        // 悬浮卡（批⑥ 2026-11-18 用户拍板）：技能/审批卡
+                        // 悬浮卡（2026-11-18 设计定稿）：技能/审批卡
                         // 与用量详情卡改**悬浮**——不再挤占消息列表高度。
                         // 钉在列表底部=输入栏正上方；列表内容从卡下滚过。
                         // 阴影用列级柔光（两卡各自容器不动）。
@@ -6875,7 +6875,7 @@ class _ConversationPageState extends State<ConversationPage>
                                       ),
                                     ),
                                   // 能力选择卡（命令·能力/文件面板）同入悬浮
-                                  // 层（批⑥ 2026-11-18 用户拍板：不再顶内容）。
+                                  // 层（2026-11-18 设计定稿：不再顶内容）。
                                   ComposerPanels(
                                     slashCandidates: _slashCandidates,
                                     fileCandidates: _fileCandidates,
@@ -7261,7 +7261,7 @@ class _ConversationPageState extends State<ConversationPage>
               ),
             // Goal 已并入输入侧状态胶囊（InfoRow 的 Goal 项 + Goal 弹层），
             // 不再单独挂 chrome 区 GoalPanel（上游 1.1.1 同口径）。
-            // 技能/审批卡与用量卡已改悬浮（批⑥ 2026-11-18 用户拍板：
+            // 技能/审批卡与用量卡已改悬浮（2026-11-18 设计定稿：
             // 不再挤占消息列表高度）——见消息列表 Stack 内悬浮层。
             if (state != null) QueueStrip(state: state, sessionId: _sessionId),
             // 上游 1.0.8 history-first：runtime 初始化失败条（官方口径：

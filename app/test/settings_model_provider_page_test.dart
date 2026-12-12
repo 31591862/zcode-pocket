@@ -8,7 +8,7 @@ import 'package:zcode_pocket/transport/companion_client.dart';
 import 'package:zcode_pocket/transport/rpc_frame_transport.dart';
 import 'package:zcode_pocket/ui/settings_model_provider_page.dart';
 
-/// 模型设置页（ProviderSettings P1+P2）：只读渲染、启停、连通性测试、
+/// 模型设置页（ProviderSettings 一期与二期）：只读渲染、启停、连通性测试、
 /// 供应商/模型的增删改与排序都走 `provider-settings` 通道——夹具记录
 /// 每次 RPC 的入参，并按桌面「写后回 view」的契约返回更新后的 view。
 class _FixChannel extends ChannelClient {

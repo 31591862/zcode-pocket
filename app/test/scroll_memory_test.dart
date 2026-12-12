@@ -45,13 +45,10 @@ class _RowsApp extends AppState {
 /// 「预渲先还原 → live ready 无条件 _stickToBottom=true+_snapToBottom
 /// 跳底覆盖还原」的顺序甲竞态零覆盖——温重开阅读位置必丢。
 class _PreviewLiveApp extends AppState {
-  _PreviewLiveApp(this.rows, {String sessionId = 's1', this.liveSeqDelta = 0})
+  _PreviewLiveApp(this.rows, {String sessionId = 's1'})
     : sessionId = sessionId;
   final List<Map<String, dynamic>> rows;
   final String sessionId;
-
-  /// live 快照比缓存多的 seq 数（>0=离开期间有新输出）。
-  final int liveSeqDelta;
 
   /// 订阅闸门：不 complete 则 ensureConversation 不返回（预渲必先落地）。
   final gate = Completer<void>();
@@ -89,7 +86,7 @@ class _PreviewLiveApp extends AppState {
         ConversationSeed(
           rows: rows,
           logEpoch: 'e1',
-          seq: rows.length + liveSeqDelta,
+          seq: rows.length,
           firstRowId: 1,
           totalCount: rows.length,
           snapshot: const {

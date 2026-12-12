@@ -290,8 +290,13 @@ void main() {
       );
       await _pump(tester);
       expect(tester.takeException(), isNull);
-      expect(find.text('0%'), findsOneWidget,
-          reason: 'used 缺失按 0 兜底，胶囊短读数与详情卡同源');
+      // 上下文胶囊已退役（与输入栏状态环重复，2026-12-11 拍板）：
+      // usedTokens 缺失不得再触发 used!/除零，也不再出胶囊读数。
+      expect(
+        find.byKey(const ValueKey('context-usage-entry')),
+        findsNothing,
+        reason: '上下文胶囊退役；缺字段只要求不崩',
+      );
     });
 
     testWidgets('ContextDetailsCard：usedTokens String 数字与 limits 非 List 不崩', (
