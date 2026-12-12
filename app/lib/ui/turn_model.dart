@@ -503,7 +503,7 @@ class TimelineMarkerItem extends ChatItem {
     };
     running = status == 'running';
   } else if (type == 'forkNotice') {
-    label = '本会话由分支创建';
+    label = '本会话由分叉创建';
   } else if (type == 'goalVerify') {
     final n = intOrZero(marker['iteration']);
     final outcome = '${marker['outcome'] ?? ''}';

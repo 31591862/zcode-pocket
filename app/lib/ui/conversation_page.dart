@@ -5584,8 +5584,9 @@ class _ConversationPageState extends State<ConversationPage>
           ),
         if (hasEntity)
           (
-            '从这里分支',
-            Icons.account_tree_outlined,
+            // 与轮尾分叉按钮同文案/图标（2026-12-12 用户反馈）。
+            '从这里分叉',
+            Icons.call_split,
             () => run(() => app.forkAssistant(sessionId, target)),
           ),
         (

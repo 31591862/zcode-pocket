@@ -562,7 +562,7 @@ class TurnTailActionsState extends State<TurnTailActions> {
     final target = _target;
     if (target == null) {
       _forking = false;
-      _snack(tr('该行缺少协议标识，无法创建分支'));
+      _snack(tr('该行缺少协议标识，无法分叉'));
       return;
     }
     try {
@@ -570,7 +570,7 @@ class TurnTailActionsState extends State<TurnTailActions> {
       if (!mounted) return;
       if (!_ackOk(res)) {
         _snack(
-          '分支未创建（${res is Map ? res['reasonCode'] ?? res['status'] : 'rejected'}）',
+          '分叉未创建（${res is Map ? res['reasonCode'] ?? res['status'] : 'rejected'}）',
         );
         return;
       }
@@ -584,15 +584,15 @@ class TurnTailActionsState extends State<TurnTailActions> {
           widget.openSession(
             context,
             sessionId: sid,
-            title: '分支会话',
+            title: '分叉会话',
             readOnly: false,
           ),
         );
       } else {
-        _snack('已从此处创建分支');
+        _snack('已从此处分叉');
       }
     } catch (e) {
-      if (mounted) _snack('分支失败：$e');
+      if (mounted) _snack('分叉失败：$e');
     } finally {
       _forking = false;
     }
@@ -683,8 +683,11 @@ class TurnTailActionsState extends State<TurnTailActions> {
             color: feedback == 'dislike' ? context.colors.brandAccent : null,
           ),
           ghost(
-            Icons.account_tree_outlined,
-            '从这里分支',
+            // 分叉语义（2026-12-12 用户反馈）：轮尾「从这里分叉」应为分叉
+            // 图标，不再沿用上游的 account_tree（层级树，视觉上像叠方块）。
+            // 文案也按官方词表用「分叉」（git branch 才叫「分支」）。
+            Icons.call_split,
+            '从这里分叉',
             canCommand ? () => _fork(AppStateScope.of(context)) : null,
           ),
           // 优化批 #27：行最右侧 subtle 时间标签（今天 HH:mm/今年 M月d日/

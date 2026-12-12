@@ -133,7 +133,8 @@ void main() {
     expect(find.byIcon(Icons.copy_outlined), findsOneWidget);
     expect(find.byIcon(Icons.thumb_up_outlined), findsOneWidget);
     expect(find.byIcon(Icons.thumb_down_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.account_tree_outlined), findsOneWidget);
+    // 轮尾「从这里分叉」为分叉图标/文案（2026-12-12 用户拍板）。
+    expect(find.byIcon(Icons.call_split), findsOneWidget);
   });
 
   testWidgets('点赞：乐观切换+命令带 like，再点取消回 null', (tester) async {
@@ -189,7 +190,7 @@ void main() {
         );
     expect(iconBtn(Icons.thumb_up_outlined).onPressed, isNull,
         reason: '缺 entityId 协议钮禁用（H1 纪律）');
-    expect(iconBtn(Icons.account_tree_outlined).onPressed, isNull);
+    expect(iconBtn(Icons.call_split).onPressed, isNull);
     await tester.tap(find.byIcon(Icons.copy_outlined), warnIfMissed: false);
     await tester.pump();
     expect(copied, '答案正文');
@@ -202,7 +203,7 @@ void main() {
     await tester.pumpWidget(_host(app));
     await tester.tap(find.text('open'));
     await _pump(tester);
-    expect(find.byIcon(Icons.account_tree_outlined), findsNothing,
+    expect(find.byIcon(Icons.call_split), findsNothing,
         reason: '官方仅完成态轮尾渲染 action bar');
     expect(find.byIcon(Icons.copy_outlined), findsNothing);
   });
@@ -213,16 +214,16 @@ void main() {
     await tester.tap(find.text('open'));
     await _pump(tester);
     expect(find.text('答案正文'), findsOneWidget, reason: '正文仍可见');
-    expect(find.byIcon(Icons.account_tree_outlined), findsNothing,
+    expect(find.byIcon(Icons.call_split), findsNothing,
         reason: '中断轮的反馈/分支大概率被服务端 guard 拒（审查 B3）');
   });
 
-  testWidgets('分支：ack.result 带子会话 id → 打开分支会话页', (tester) async {
+  testWidgets('分叉：ack.result 带子会话 id → 打开分叉会话页', (tester) async {
     final app = _TailApp(_rows());
     await tester.pumpWidget(_host(app));
     await tester.tap(find.text('open'));
     await _pump(tester);
-    await tester.tap(find.byIcon(Icons.account_tree_outlined));
+    await tester.tap(find.byIcon(Icons.call_split));
     await _pump(tester);
     expect(app.calls, ['fork']);
     // 原页面被新路由盖住后默认 finder 会跳过（skipOffstage）——连
@@ -255,7 +256,7 @@ void main() {
     await tester.pumpWidget(_host(app));
     await tester.tap(find.text('open'));
     await _pump(tester);
-    expect(find.byIcon(Icons.account_tree_outlined), findsOneWidget,
+    expect(find.byIcon(Icons.call_split), findsOneWidget,
         reason: '官方一轮只有一条 action bar（审查 B2：guided 每段都挂'
             '=一轮 N 条四钮行）');
     expect(find.byIcon(Icons.copy_outlined), findsOneWidget);

@@ -339,7 +339,7 @@ class _PreviewDialog extends StatelessWidget {
                 ),
                 for (final f in forks)
                   Text(
-                    '· ${tr('分支会话')}「$f」',
+                    '· ${tr('分叉会话')}「$f」',
                     style: TextStyle(
                       fontSize: AppType.uiXs,
                       color: context.colors.foregroundSubtle,

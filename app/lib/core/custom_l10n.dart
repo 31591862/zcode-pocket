@@ -663,7 +663,7 @@ const _customEn = <String, String>{
   '重启后无法自动核对，请对照电脑端确认':
       'Cannot auto-verify after restart. Please check on the desktop',
   '未连接电脑，暂不能压缩上下文': 'Not connected to the desktop — cannot compact context yet',
-  '本会话由分支创建': 'This conversation was created from a branch',
+  '本会话由分叉创建': 'This conversation was forked from another',
   '上下文已压缩': 'Context compacted',
   '目标已完成，任务结束': 'Goal completed, task finished',
   '目标未完成，任务继续': 'Goal not met, task continues',
@@ -1099,9 +1099,10 @@ const _customEn = <String, String>{
   '几秒': 'a few seconds',
   '该行缺少协议标识，反馈仅本地保留':
       'This row lacks a protocol ID; feedback is kept locally only',
-  '该行缺少协议标识，无法创建分支': 'This row lacks a protocol ID; a branch cannot be created',
-  '已从此处创建分支': 'Branched from here',
-  '分支会话': 'Branched session',
+  '该行缺少协议标识，无法分叉': 'This row lacks a protocol ID; it cannot be forked',
+  '已从此处分叉': 'Forked from here',
+  '分叉会话': 'Forked session',
+  '从这里分叉': 'Fork from here',
   '代码已复制': 'Code copied',
   // 输入与发送链。
   '子智能体工作记录 · 只读': 'Subagent activity · read-only',
@@ -1890,7 +1891,7 @@ final _customPatterns = <_L10nPattern>[
   _L10nPattern(RegExp(r'^发送失败：([\s\S]+)$'), 'Failed to send: {detail}', {
     'detail': 1,
   }),
-  _L10nPattern(RegExp(r'^· 分支会话「([\s\S]+)」$'), '· Forked session “{t}”', {
+  _L10nPattern(RegExp(r'^· 分叉会话「([\s\S]+)」$'), '· Forked session “{t}”', {
     't': 1,
   }),
   _L10nPattern(
@@ -2331,10 +2332,10 @@ final _customPatterns = <_L10nPattern>[
   _L10nPattern(RegExp(r'^反馈失败：([\s\S]+)$'), 'Feedback failed: {error}', {
     'error': 1,
   }),
-  _L10nPattern(RegExp(r'^分支未创建（([\s\S]+)）$'), 'Branch not created ({reason})', {
+  _L10nPattern(RegExp(r'^分叉未创建（([\s\S]+)）$'), 'Fork not created ({reason})', {
     'reason': 1,
   }),
-  _L10nPattern(RegExp(r'^分支失败：([\s\S]+)$'), 'Branch failed: {error}', {
+  _L10nPattern(RegExp(r'^分叉失败：([\s\S]+)$'), 'Fork failed: {error}', {
     'error': 1,
   }),
   _L10nPattern(RegExp(r'^链接：([\s\S]+)$'), 'Link: {url}', {'url': 1}),

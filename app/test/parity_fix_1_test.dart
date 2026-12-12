@@ -199,7 +199,7 @@ void main() {
       // compact-command-1：文案对齐官方 zh-CN（contextCompaction.started）。
       expect(markers[0].label, '正在压缩上下文');
       expect(markers[0].running, isTrue);
-      expect(markers[1].label, '本会话由分支创建');
+      expect(markers[1].label, '本会话由分叉创建');
       expect(markers[2].label, contains('第 2 次迭代'));
       expect(markers[2].label, contains('目标已完成，任务结束'));
       expect(markers[3].label, contains('模型已切换'));
